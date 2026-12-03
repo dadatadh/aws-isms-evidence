@@ -75,8 +75,8 @@ def render_markdown(findings: list[Finding], identity: dict, collected_at: datet
         f"- 점검 일시: {collected_at.astimezone(KST):%Y-%m-%d %H:%M} (KST)",
         f"- 대상 계정: {identity.get('Account', '-')}",
         f"- 수집 주체: {identity.get('Arn', '-')}",
-        f"- 결과: 전체 {total}건 · 양호 {counts[Status.PASS]} · 취약 {counts[Status.FAIL]}"
-        f" · 확인 필요 {counts[Status.WARN]} · 점검 불가 {counts[Status.ERROR]}",
+        (f"- 결과: 전체 {total}건 · 양호 {counts[Status.PASS]} · 취약 {counts[Status.FAIL]}"
+        f" · 확인 필요 {counts[Status.WARN]} · 점검 불가 {counts[Status.ERROR]}"),
         "",
         "## ISMS-P 통제 항목별 요약",
         "",
