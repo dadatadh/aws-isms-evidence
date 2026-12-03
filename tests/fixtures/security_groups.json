@@ -1,0 +1,27 @@
+[
+  {
+    "Region": "ap-northeast-2", "GroupId": "sg-0web000000000001", "GroupName": "web-alb",
+    "IpPermissions": [
+      {"IpProtocol": "tcp", "FromPort": 443, "ToPort": 443, "IpRanges": [{"CidrIp": "0.0.0.0/0"}], "Ipv6Ranges": []},
+      {"IpProtocol": "tcp", "FromPort": 80, "ToPort": 80, "IpRanges": [{"CidrIp": "0.0.0.0/0"}], "Ipv6Ranges": []}
+    ]
+  },
+  {
+    "Region": "ap-northeast-2", "GroupId": "sg-0adm000000000002", "GroupName": "bastion-temp",
+    "IpPermissions": [
+      {"IpProtocol": "tcp", "FromPort": 22, "ToPort": 22, "IpRanges": [{"CidrIp": "0.0.0.0/0"}], "Ipv6Ranges": []}
+    ]
+  },
+  {
+    "Region": "ap-northeast-2", "GroupId": "sg-0db0000000000003", "GroupName": "rds-internal",
+    "IpPermissions": [
+      {"IpProtocol": "tcp", "FromPort": 3306, "ToPort": 3306, "IpRanges": [{"CidrIp": "10.0.0.0/16"}], "Ipv6Ranges": []}
+    ]
+  },
+  {
+    "Region": "us-east-1", "GroupId": "sg-0all000000000004", "GroupName": "test-anything",
+    "IpPermissions": [
+      {"IpProtocol": "-1", "IpRanges": [], "Ipv6Ranges": [{"CidrIpv6": "::/0"}]}
+    ]
+  }
+]

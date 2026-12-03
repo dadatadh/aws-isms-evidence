@@ -1,0 +1,28 @@
+# 1주차: 테스트·린트·시크릿 검사만 돌린다 (AWS 접속 없음, 비용 0원).
+# 3주차에 GitHub OIDC 로 실제 계정을 읽기 전용 점검하는 scan.yml 을 따로 추가한다.
+name: ci
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: ruff check src tests
+      - run: pytest -q
+      - name: demo report
+        run: python -m isms_evidence demo --out evidence
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,8 @@
+check_id,title,isms_p_controls,frequency,evidence_type,severity,remediation
+IAM-01,루트 계정 MFA 활성화,2.5.3 사용자 인증;2.5.5 특수 계정 및 권한 관리,매월,Credential Report(root 행),HIGH,루트 계정에 MFA(하드웨어 또는 가상) 등록
+IAM-02,루트 계정 액세스 키 미보유,2.5.5 특수 계정 및 권한 관리,매월,Credential Report(root 행),CRITICAL,루트 액세스 키 삭제 후 IAM 역할·사용자로 대체
+IAM-03,콘솔 사용자 MFA 활성화,2.5.3 사용자 인증,매월,Credential Report,HIGH,콘솔 로그인 가능한 모든 사용자에 MFA 등록 강제
+IAM-04,액세스 키 90일 이내 교체,2.5.4 비밀번호 관리,매월,Credential Report,MEDIUM,90일 초과 키 교체(신규 발급→적용 확인→기존 키 비활성화→삭제)
+IAM-05,90일 이상 미사용 자격증명 정리,2.5.1 사용자 계정 관리;2.5.6 접근권한 검토,매월,Credential Report,MEDIUM,미사용 비밀번호·액세스 키 비활성화 후 소유자 확인을 거쳐 삭제
+IAM-06,퇴사·이동자 계정 대조,2.5.1 사용자 계정 관리;2.5.6 접근권한 검토,매월,Credential Report + 인사 명단 대조 결과,HIGH,퇴사자 계정 즉시 비활성화·삭제하고 소유자 미확인 계정은 담당 부서 확인
+NET-01,보안그룹 전체 허용(0.0.0.0/0) 위험 포트 차단,2.6.1 네트워크 접근;2.10.2 클라우드 보안,격월,보안그룹 인바운드 규칙 목록,HIGH,관리·DB 포트는 허용 IP 대역으로 제한하거나 SSM Session Manager로 대체

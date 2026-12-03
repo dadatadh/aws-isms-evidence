@@ -1,0 +1,4 @@
+iam_user,employee_status,dept
+alice-dev,재직,개발팀
+bob-ops,재직,운영팀
+carol-left,퇴사,영업지원팀
