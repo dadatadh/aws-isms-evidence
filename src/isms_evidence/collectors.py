@@ -11,6 +11,7 @@ from __future__ import annotations
 import time
 
 import boto3
+from botocore.exceptions import ClientError
 
 
 def caller_identity(session: boto3.Session) -> dict:
@@ -28,15 +29,25 @@ def credential_report(session: boto3.Session, timeout_s: int = 60) -> str:
     return iam.get_credential_report()["Content"].decode("utf-8")
 
 
-def security_groups(session: boto3.Session, regions: list[str]) -> list[dict]:
-    out = []
+def security_groups(session: boto3.Session, regions: list[str]) -> tuple[list[dict], dict[str, str]]:
+    """리전별 보안그룹을 모은다.
+
+    한 리전에서 권한이 막혀도(예: SCP 리전 제한) 전체 점검을 멈추지 않고,
+    막힌 리전과 사유를 따로 돌려준다. 호출한 쪽이 이를 '점검 불가(ERROR)'로 기록한다.
+    """
+    out: list[dict] = []
+    errors: dict[str, str] = {}
     for region in regions:
         ec2 = session.client("ec2", region_name=region)
-        for page in ec2.get_paginator("describe_security_groups").paginate():
-            for sg in page["SecurityGroups"]:
-                sg["Region"] = region
-                out.append(sg)
-    return out
+        try:
+            for page in ec2.get_paginator("describe_security_groups").paginate():
+                for sg in page["SecurityGroups"]:
+                    sg["Region"] = region
+                    out.append(sg)
+        except ClientError as e:
+            err = e.response.get("Error", {})
+            errors[region] = f"{err.get('Code', 'Error')}: {err.get('Message', '')[:200]}"
+    return out, errors
 
 
 def enabled_regions(session: boto3.Session) -> list[str]:

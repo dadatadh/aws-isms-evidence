@@ -35,6 +35,12 @@ def check_root_mfa(rows: list[dict], now: datetime) -> list[Finding]:
     root = next((r for r in rows if r["user"] == ROOT), None)
     if root is None:
         return [Finding("IAM-01", Status.ERROR, ROOT, "보고서에 루트 계정 행이 없습니다")]
+    # 루트 액세스 중앙 관리(AWS Organizations) 계정은 루트 비밀번호 자체가 없다.
+    # 일반 계정의 루트 행은 password_enabled 가 'not_supported' 로 나오고,
+    # 비밀번호를 지운 계정은 'false' 로 나온다. 로그인 수단이 없으면 MFA 는 필요 없다.
+    if root["password_enabled"].strip().lower() == "false":
+        return [Finding("IAM-01", Status.PASS, ROOT,
+                        "루트 비밀번호 없음(루트 액세스 중앙 관리) - 콘솔 로그인 불가로 MFA 대상 아님")]
     ok = _true(root["mfa_active"])
     return [Finding("IAM-01", Status.PASS if ok else Status.FAIL, ROOT,
                     "MFA 활성화됨" if ok else "루트 계정에 MFA가 없습니다")]

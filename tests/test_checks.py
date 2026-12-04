@@ -26,6 +26,16 @@ def test_root_mfa_fail_when_disabled():
     assert iam.check_root_mfa(rows, NOW)[0].status == Status.FAIL
 
 
+def test_root_without_password_is_pass():
+    """루트 비밀번호가 없는(중앙 관리) 계정은 MFA 가 없어도 취약이 아니다. 실제 계정 결과로 확인한 사례."""
+    rows = [dict(r) for r in ROWS]
+    rows[0]["password_enabled"] = "false"
+    rows[0]["mfa_active"] = "false"
+    f = iam.check_root_mfa(rows, NOW)[0]
+    assert f.status == Status.PASS
+    assert "중앙 관리" in f.detail
+
+
 def test_root_access_key_detected():
     rows = [dict(r) for r in ROWS]
     rows[0]["access_key_1_active"] = "true"

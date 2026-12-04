@@ -21,13 +21,16 @@ from isms_evidence.report import write_package
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 
 
-def run_checks(cred_csv: str, groups: list[dict], roster: list[dict] | None, now: datetime) -> list[Finding]:
+def run_checks(cred_csv: str, groups: list[dict], roster: list[dict] | None, now: datetime,
+               errors: list[Finding] | None = None) -> list[Finding]:
     rows = parse_credential_report(cred_csv)
     findings: list[Finding] = []
     for check in IAM_CHECKS:
         findings += check(rows, now)
     findings += check_leavers(rows, roster)
-    findings += check_open_security_groups(groups)
+    if groups or not errors:  # 모든 리전이 막혔으면 '보안그룹 없음(PASS)'으로 잘못 판정하지 않는다
+        findings += check_open_security_groups(groups)
+    findings += errors or []
     return enrich(findings, load_mapping())
 
 
@@ -47,9 +50,11 @@ def cmd_scan(args) -> int:
     identity = collectors.caller_identity(session)
     regions = collectors.enabled_regions(session) if args.all_regions else [args.region]
     cred_csv = collectors.credential_report(session)
-    groups = collectors.security_groups(session, regions)
+    groups, sg_errors = collectors.security_groups(session, regions)
     now = datetime.now(timezone.utc)
-    findings = run_checks(cred_csv, groups, _read_roster(args.hr_roster), now)
+    errors = [Finding("NET-01", Status.ERROR, f"{region}/*", f"보안그룹 조회 실패 - {msg}")
+              for region, msg in sg_errors.items()]
+    findings = run_checks(cred_csv, groups, _read_roster(args.hr_roster), now, errors)
     raw = {"credential_report.csv": cred_csv,
            "security_groups.json": json.dumps(groups, ensure_ascii=False, indent=2, default=str)}
     return _finish(args, raw, findings, identity, now)
