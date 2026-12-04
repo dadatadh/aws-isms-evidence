@@ -1,0 +1,67 @@
+"""계정 단위 설정 점검 (IAM-07, IAM-08, LOG-01)."""
+from __future__ import annotations
+
+from isms_evidence.models import Finding, Status
+
+ADMIN_POLICY_ARN = "arn:aws:iam::aws:policy/AdministratorAccess"
+
+
+def check_admin_direct(users: list[dict]) -> list[Finding]:
+    """IAM-07: 관리자 권한을 사용자에게 '직접' 붙였는지.
+
+    users 예시: [{"UserName": "admin-park", "AttachedPolicies": [{"PolicyArn": ...}], "Groups": ["lab-ops"]}]
+    권한은 그룹(직무)에 붙이고 사용자는 그룹에 넣는 것이 원칙이다.
+    사용자에게 직접 붙인 관리자 권한은 검토 대상에서 빠지기 쉽고, 퇴사·이동 때 회수가 누락된다.
+    """
+    out = []
+    for u in users:
+        direct = [p["PolicyArn"] for p in u.get("AttachedPolicies", [])]
+        if ADMIN_POLICY_ARN in direct:
+            out.append(Finding("IAM-07", Status.FAIL, u["UserName"], "AdministratorAccess 를 사용자에게 직접 부여"))
+        else:
+            out.append(Finding("IAM-07", Status.PASS, u["UserName"], "사용자 직접 관리자 권한 없음"))
+    return out or [Finding("IAM-07", Status.PASS, "-", "IAM 사용자 없음")]
+
+
+def check_password_policy(policy: dict | None) -> list[Finding]:
+    """IAM-08: 계정 비밀번호 정책.
+
+    기준(KISA 가이드 관행): 3종류 이상 조합 시 8자 이상, 최근 비밀번호 재사용 금지, 90일 이내 변경.
+    policy 는 iam.get_account_password_policy()['PasswordPolicy'], 정책이 없으면 None.
+    """
+    if policy is None:
+        return [Finding("IAM-08", Status.FAIL, "account", "비밀번호 정책이 설정되지 않음 (AWS 기본값만 적용)")]
+    problems = []
+    if policy.get("MinimumPasswordLength", 0) < 8:
+        problems.append(f"최소 길이 {policy.get('MinimumPasswordLength', 0)}자 (<8)")
+    kinds = sum(bool(policy.get(k)) for k in
+                ("RequireUppercaseCharacters", "RequireLowercaseCharacters", "RequireNumbers", "RequireSymbols"))
+    if kinds < 3:
+        problems.append(f"문자 종류 {kinds}가지 요구 (<3)")
+    if not policy.get("PasswordReusePrevention"):
+        problems.append("재사용 금지 미설정")
+    max_age = policy.get("MaxPasswordAge")
+    if not max_age or max_age > 90:
+        problems.append(f"변경 주기 {max_age or '없음'} (>90일)")
+    if problems:
+        return [Finding("IAM-08", Status.FAIL, "account", "; ".join(problems))]
+    summary = (f"최소 {policy['MinimumPasswordLength']}자·{kinds}종류·"
+               f"재사용 금지 {policy['PasswordReusePrevention']}개·{max_age}일 변경")
+    return [Finding("IAM-08", Status.PASS, "account", summary)]
+
+
+def check_cloudtrail(trails: list[dict]) -> list[Finding]:
+    """LOG-01: 모든 리전을 기록하는 CloudTrail 이 켜져 있는지.
+
+    trails 예시: [{"Name": "org-trail", "IsMultiRegionTrail": true, "IsLogging": true, "HomeRegion": "..."}]
+    (describe_trails 결과에 get_trail_status 의 IsLogging 을 합친 것)
+    """
+    if not trails:
+        return [Finding("LOG-01", Status.FAIL, "account", "CloudTrail 트레일 없음 - 관리 작업 감사 로그가 남지 않음")]
+    good = [t for t in trails if t.get("IsMultiRegionTrail") and t.get("IsLogging")]
+    if good:
+        names = ", ".join(t["Name"] for t in good)
+        return [Finding("LOG-01", Status.PASS, names, "전체 리전 기록 중")]
+    detail = "; ".join(f"{t['Name']}: 멀티리전={t.get('IsMultiRegionTrail')}, 기록중={t.get('IsLogging')}"
+                       for t in trails)
+    return [Finding("LOG-01", Status.FAIL, "account", f"전체 리전을 기록하는 활성 트레일 없음 ({detail})")]

@@ -31,8 +31,9 @@ def test_blocked_region_is_error_not_pass():
     from isms_evidence.models import Finding, Status
 
     cred = (Path(__file__).parent / "fixtures" / "credential_report.csv").read_text(encoding="utf-8")
-    blocked = [Finding("NET-01", Status.ERROR, "ap-northeast-2/*", "UnauthorizedOperation: explicit deny in SCP")]
-    findings = run_checks(cred, [], None, datetime(2026, 12, 3, tzinfo=timezone.utc), blocked)
+    blocked = [Finding("NET-01", Status.ERROR, "1개 리전", "조회 불가 - UnauthorizedOperation: SCP 명시적 거부")]
+    data = {"credential_report": cred, "security_groups": []}
+    findings = run_checks(data, None, datetime(2026, 12, 3, tzinfo=timezone.utc), blocked)
     net = [f for f in findings if f.check_id == "NET-01"]
     assert [f.status for f in net] == [Status.ERROR]
     assert net[0].isms_p_controls  # 오류 결과에도 ISMS-P 매핑이 붙어야 한다

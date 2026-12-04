@@ -2,8 +2,10 @@
 
 필요한 권한은 모두 읽기 전용이다 (AWS 관리형 정책 SecurityAudit 로 충분).
   - sts:GetCallerIdentity
-  - iam:GenerateCredentialReport, iam:GetCredentialReport
+  - iam:GenerateCredentialReport, iam:GetCredentialReport, iam:ListUsers,
+    iam:ListAttachedUserPolicies, iam:ListGroupsForUser, iam:GetAccountPasswordPolicy
   - ec2:DescribeRegions, ec2:DescribeSecurityGroups
+  - cloudtrail:DescribeTrails, cloudtrail:GetTrailStatus
 이 API 호출 자체에는 요금이 붙지 않는다.
 """
 from __future__ import annotations
@@ -12,6 +14,15 @@ import time
 
 import boto3
 from botocore.exceptions import ClientError
+
+
+def short_error(e: ClientError) -> str:
+    """오류 원문은 길고 세션 ID 같은 식별 정보가 들어 있어 리포트용으로 줄인다. 원문은 raw/errors.json 에 남긴다."""
+    err = e.response.get("Error", {})
+    code, msg = err.get("Code", "Error"), err.get("Message", "")
+    if "service control policy" in msg:
+        return f"{code}: SCP 명시적 거부"
+    return f"{code}: {msg[:120]}"
 
 
 def caller_identity(session: boto3.Session) -> dict:
@@ -27,6 +38,39 @@ def credential_report(session: boto3.Session, timeout_s: int = 60) -> str:
             raise TimeoutError("Credential Report 생성이 끝나지 않았습니다")
         time.sleep(2)
     return iam.get_credential_report()["Content"].decode("utf-8")
+
+
+def users_with_policies(session: boto3.Session) -> list[dict]:
+    iam = session.client("iam")
+    out = []
+    for page in iam.get_paginator("list_users").paginate():
+        for u in page["Users"]:
+            name = u["UserName"]
+            attached = iam.list_attached_user_policies(UserName=name)["AttachedPolicies"]
+            groups = [g["GroupName"] for g in iam.list_groups_for_user(UserName=name)["Groups"]]
+            out.append({"UserName": name, "AttachedPolicies": attached, "Groups": groups})
+    return out
+
+
+def password_policy(session: boto3.Session) -> dict | None:
+    try:
+        return session.client("iam").get_account_password_policy()["PasswordPolicy"]
+    except ClientError as e:
+        if e.response.get("Error", {}).get("Code") == "NoSuchEntity":
+            return None  # 정책이 아예 없는 상태
+        raise
+
+
+def trails(session: boto3.Session, region: str) -> list[dict]:
+    ct = session.client("cloudtrail", region_name=region)
+    out = []
+    # includeShadowTrails: 다른 리전·조직(관리 계정)에서 만든 트레일도 함께 본다
+    for t in ct.describe_trails(includeShadowTrails=True)["trailList"]:
+        status = ct.get_trail_status(Name=t["TrailARN"])
+        out.append({"Name": t["Name"], "IsMultiRegionTrail": t.get("IsMultiRegionTrail"),
+                    "IsOrganizationTrail": t.get("IsOrganizationTrail"), "HomeRegion": t.get("HomeRegion"),
+                    "IsLogging": status.get("IsLogging")})
+    return out
 
 
 def security_groups(session: boto3.Session, regions: list[str]) -> tuple[list[dict], dict[str, str]]:
@@ -45,8 +89,7 @@ def security_groups(session: boto3.Session, regions: list[str]) -> tuple[list[di
                     sg["Region"] = region
                     out.append(sg)
         except ClientError as e:
-            err = e.response.get("Error", {})
-            errors[region] = f"{err.get('Code', 'Error')}: {err.get('Message', '')[:200]}"
+            errors[region] = short_error(e)
     return out, errors
 
 

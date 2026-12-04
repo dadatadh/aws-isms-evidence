@@ -1,0 +1,4 @@
+[
+  {"UserName": "alice-dev", "AttachedPolicies": [], "Groups": ["developers"]},
+  {"UserName": "bob-ops", "AttachedPolicies": [{"PolicyName": "AdministratorAccess", "PolicyArn": "arn:aws:iam::aws:policy/AdministratorAccess"}], "Groups": []}
+]
