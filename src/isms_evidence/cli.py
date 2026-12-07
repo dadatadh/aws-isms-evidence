@@ -11,10 +11,15 @@ import csv
 import json
 import os
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from isms_evidence.checks.account import check_admin_direct, check_cloudtrail, check_password_policy
+from isms_evidence.checks.account import (
+    check_admin_direct,
+    check_cloudtrail,
+    check_password_policy,
+    check_report_freshness,
+)
 from isms_evidence.checks.iam import IAM_CHECKS, check_leavers, parse_credential_report
 from isms_evidence.checks.network import check_open_security_groups
 from isms_evidence.mapping import enrich, load_mapping
@@ -26,7 +31,8 @@ FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 
 def run_checks(data: dict, roster: list[dict] | None, now: datetime,
                errors: list[Finding] | None = None) -> list[Finding]:
-    """data 키: credential_report(csv 문자열), security_groups, users, password_policy, trails.
+    """data 키: credential_report(csv 문자열), credential_report_generated(datetime, 선택),
+    security_groups, users, password_policy, trails.
 
     수집에 실패한 항목은 data 에 넣지 않고 errors 로 넘긴다. 그러면 그 점검은
     PASS 로 잘못 판정되지 않고 '점검 불가(ERROR)'로만 남는다.
@@ -42,6 +48,8 @@ def run_checks(data: dict, roster: list[dict] | None, now: datetime,
 
     if "users" in data:
         findings += check_admin_direct(data["users"])
+        findings += check_report_freshness([r["user"] for r in rows], [u["UserName"] for u in data["users"]],
+                                           data.get("credential_report_generated"), now)
     if "password_policy" in data:
         findings += check_password_policy(data["password_policy"])
     if "trails" in data:
@@ -80,7 +88,8 @@ def cmd_scan(args) -> int:
     identity = collectors.caller_identity(session)
     regions = collectors.enabled_regions(session) if args.all_regions else [region]
 
-    data: dict = {"credential_report": collectors.credential_report(session)}
+    report_csv, report_generated = collectors.credential_report(session)
+    data: dict = {"credential_report": report_csv, "credential_report_generated": report_generated}
     errors: list[Finding] = []
     raw_errors: dict[str, str] = {}
 
@@ -109,7 +118,7 @@ def cmd_scan(args) -> int:
         "cloudtrail.json": json.dumps(data.get("trails"), ensure_ascii=False, indent=2, default=str),
         "errors.json": json.dumps(raw_errors, ensure_ascii=False, indent=2),
     }
-    return _finish(args, raw, findings, identity, now)
+    return _finish(args, raw, findings, identity, now, report_generated)
 
 
 def cmd_demo(args) -> int:
@@ -120,17 +129,19 @@ def cmd_demo(args) -> int:
         "users": json.loads((FIXTURES / "iam_users.json").read_text(encoding="utf-8")),
         "password_policy": None,
         "trails": [],
+        "credential_report_generated": now - timedelta(minutes=5),
     }
     roster = _read_roster(str(FIXTURES / "hr_roster.csv"))
     identity = {"Account": "123456789012", "Arn": "arn:aws:iam::123456789012:user/demo-auditor"}
     findings = run_checks(data, roster, now)
     raw = {"credential_report.csv": data["credential_report"],
            "security_groups.json": json.dumps(data["security_groups"], indent=2)}
-    return _finish(args, raw, findings, identity, now)
+    return _finish(args, raw, findings, identity, now, data["credential_report_generated"])
 
 
-def _finish(args, raw, findings, identity, now) -> int:
-    folder = write_package(Path(args.out), raw, findings, identity, now, mask=not args.no_mask)
+def _finish(args, raw, findings, identity, now, report_generated=None) -> int:
+    folder = write_package(Path(args.out), raw, findings, identity, now, mask=not args.no_mask,
+                           report_generated=report_generated)
     fails = sum(f.status == Status.FAIL for f in findings)
     print(f"증적 패키지: {folder}")
     print(f"취약 {fails}건 / 전체 {len(findings)}건 → {folder / 'report.md'}")

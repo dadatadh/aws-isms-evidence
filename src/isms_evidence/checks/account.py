@@ -1,7 +1,11 @@
-"""계정 단위 설정 점검 (IAM-07, IAM-08, LOG-01)."""
+"""계정 단위 설정 점검 (IAM-07, IAM-08, LOG-01) 과 점검 데이터 최신성 (DATA-01)."""
 from __future__ import annotations
 
+from datetime import datetime
+
 from isms_evidence.models import Finding, Status
+
+ROOT = "<root_account>"
 
 ADMIN_POLICY_ARN = "arn:aws:iam::aws:policy/AdministratorAccess"
 
@@ -65,3 +69,26 @@ def check_cloudtrail(trails: list[dict]) -> list[Finding]:
     detail = "; ".join(f"{t['Name']}: 멀티리전={t.get('IsMultiRegionTrail')}, 기록중={t.get('IsLogging')}"
                        for t in trails)
     return [Finding("LOG-01", Status.FAIL, "account", f"전체 리전을 기록하는 활성 트레일 없음 ({detail})")]
+
+
+def check_report_freshness(report_users: list[str], live_users: list[str],
+                           generated_at: datetime | None, now: datetime) -> list[Finding]:
+    """DATA-01: Credential Report 가 지금 계정 상태와 맞는지.
+
+    Credential Report 는 최대 4시간 동안 같은 보고서를 재사용한다. 조치 직후 점검하면
+    이미 삭제한 사용자가 남아 '아직 취약'으로 나오거나, 새로 만든 사용자가 빠질 수 있다.
+    실시간 API(ListUsers) 결과와 대조해 어긋나면 WARN 으로 알린다.
+    """
+    age = ""
+    if generated_at is not None:
+        minutes = int((now - generated_at).total_seconds() // 60)
+        age = f" (보고서 생성 {minutes // 60}시간 {minutes % 60}분 전)"
+    report, live = set(report_users) - {ROOT}, set(live_users)
+    out = []
+    if gone := sorted(report - live):
+        out.append(Finding("DATA-01", Status.WARN, ", ".join(gone),
+                           f"보고서에는 있으나 이미 삭제된 사용자{age} - 이 사용자 관련 결과는 무시"))
+    if new := sorted(live - report):
+        out.append(Finding("DATA-01", Status.WARN, ", ".join(new),
+                           f"보고서 생성 이후 새로 만든 사용자{age} - 점검에서 빠짐"))
+    return out or [Finding("DATA-01", Status.PASS, "credential_report", f"실제 사용자 목록과 일치{age}")]

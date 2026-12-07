@@ -34,7 +34,8 @@ def _sha256(path: Path) -> str:
 
 
 def write_package(out_root: Path, raw: dict[str, str], findings: list[Finding],
-                  identity: dict, collected_at: datetime, mask: bool = True) -> Path:
+                  identity: dict, collected_at: datetime, mask: bool = True,
+                  report_generated: datetime | None = None) -> Path:
     folder = out_root / collected_at.astimezone(KST).strftime("%Y%m%d-%H%M%S")
     (folder / "raw").mkdir(parents=True, exist_ok=True)
     acct = identity.get("Account", "")
@@ -46,13 +47,16 @@ def write_package(out_root: Path, raw: dict[str, str], findings: list[Finding],
         (folder / "raw" / name).write_text(m(content), encoding="utf-8")
     (folder / "findings.json").write_text(
         m(json.dumps([f.to_dict() for f in findings], ensure_ascii=False, indent=2)), encoding="utf-8")
-    (folder / "report.md").write_text(m(render_markdown(findings, identity, collected_at)), encoding="utf-8")
+    md = render_markdown(findings, identity, collected_at, report_generated)
+    (folder / "report.md").write_text(m(md), encoding="utf-8")
 
     files = sorted(p for p in folder.rglob("*") if p.is_file())
     manifest = {
         "tool": f"aws-isms-evidence {__version__}",
         "collected_at_utc": collected_at.astimezone(timezone.utc).isoformat(),
         "collected_at_kst": collected_at.astimezone(KST).isoformat(),
+        "credential_report_generated_utc": (report_generated.astimezone(timezone.utc).isoformat()
+                                            if report_generated else None),
         "collected_by": m(identity.get("Arn", "")),
         "account": m(acct),
         "files": {str(p.relative_to(folder)): _sha256(p) for p in files},
@@ -61,7 +65,12 @@ def write_package(out_root: Path, raw: dict[str, str], findings: list[Finding],
     return folder
 
 
-def render_markdown(findings: list[Finding], identity: dict, collected_at: datetime) -> str:
+def _kst(t: datetime | None) -> str:
+    return f"{t.astimezone(KST):%Y-%m-%d %H:%M} (KST)" if t else "-"
+
+
+def render_markdown(findings: list[Finding], identity: dict, collected_at: datetime,
+                    report_generated: datetime | None = None) -> str:
     by_control: dict[str, list[Finding]] = defaultdict(list)
     for f in findings:
         for c in f.isms_p_controls:
@@ -75,8 +84,9 @@ def render_markdown(findings: list[Finding], identity: dict, collected_at: datet
         f"- 점검 일시: {collected_at.astimezone(KST):%Y-%m-%d %H:%M} (KST)",
         f"- 대상 계정: {identity.get('Account', '-')}",
         f"- 수집 주체: {identity.get('Arn', '-')}",
+        f"- Credential Report 생성: {_kst(report_generated)} (최대 4시간 캐시되는 보고서)",
         (f"- 결과: 전체 {total}건 · 양호 {counts[Status.PASS]} · 취약 {counts[Status.FAIL]}"
-        f" · 확인 필요 {counts[Status.WARN]} · 점검 불가 {counts[Status.ERROR]}"),
+         f" · 확인 필요 {counts[Status.WARN]} · 점검 불가 {counts[Status.ERROR]}"),
         "",
         "## ISMS-P 통제 항목별 요약",
         "",

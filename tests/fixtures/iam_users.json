@@ -1,4 +1,6 @@
 [
   {"UserName": "alice-dev", "AttachedPolicies": [], "Groups": ["developers"]},
-  {"UserName": "bob-ops", "AttachedPolicies": [{"PolicyName": "AdministratorAccess", "PolicyArn": "arn:aws:iam::aws:policy/AdministratorAccess"}], "Groups": []}
+  {"UserName": "bob-ops", "AttachedPolicies": [{"PolicyName": "AdministratorAccess", "PolicyArn": "arn:aws:iam::aws:policy/AdministratorAccess"}], "Groups": []},
+  {"UserName": "svc-batch", "AttachedPolicies": [], "Groups": []},
+  {"UserName": "carol-left", "AttachedPolicies": [], "Groups": ["sales"]}
 ]

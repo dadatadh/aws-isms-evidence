@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import time
+from datetime import datetime
 
 import boto3
 from botocore.exceptions import ClientError
@@ -30,14 +31,21 @@ def caller_identity(session: boto3.Session) -> dict:
     return {"Account": ident["Account"], "Arn": ident["Arn"]}
 
 
-def credential_report(session: boto3.Session, timeout_s: int = 60) -> str:
+def credential_report(session: boto3.Session, timeout_s: int = 60) -> tuple[str, datetime]:
+    """(보고서 CSV, 보고서 생성 시각)을 돌려준다.
+
+    주의: AWS는 4시간 안에 만든 보고서가 있으면 새로 만들지 않고 그것을 그대로 준다.
+    그래서 조치 직후 점검하면 '이미 삭제한 사용자'가 보고서에 남아 있을 수 있다.
+    생성 시각을 함께 받아 리포트에 적고, DATA-01 점검으로 실제 사용자 목록과 대조한다.
+    """
     iam = session.client("iam")
     deadline = time.time() + timeout_s
     while iam.generate_credential_report()["State"] != "COMPLETE":
         if time.time() > deadline:
             raise TimeoutError("Credential Report 생성이 끝나지 않았습니다")
         time.sleep(2)
-    return iam.get_credential_report()["Content"].decode("utf-8")
+    resp = iam.get_credential_report()
+    return resp["Content"].decode("utf-8"), resp["GeneratedTime"]
 
 
 def users_with_policies(session: boto3.Session) -> list[dict]:
