@@ -23,6 +23,6 @@ jobs:
       - run: pytest -q
       - name: demo report
         run: python -m isms_evidence demo --out evidence
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
