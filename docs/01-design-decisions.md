@@ -41,3 +41,10 @@
 - `manifest.json` 을 마지막에 올려, S3 에 manifest 가 있으면 그 패키지는 업로드가 끝난 것으로 본다.
 - 점검 권한(SecurityAudit)은 읽기 전용이므로, 업로드에는 증적 버킷 한정 `s3:PutObject` 만 추가로 준다.
 - 다음 단계 후보: S3 Object Lock 으로 보관 기간 동안 삭제 자체를 막기(WORM).
+
+## ADR-007. 정적 분석 경고는 근거를 남기고 분류한다
+
+- 2026-12-13 CodeQL `py/clear-text-storage-sensitive-data`(High)가 `report.py`의 `raw/` 파일 쓰기를 지적했다.
+- 검토 결과 오탐(False positive)으로 닫았다. `password_policy` 라는 이름 때문에 비밀번호로 추정했지만, 실제로 저장하는 값은 비밀번호 **정책 설정값**(최소 길이, 재사용 금지 개수, 변경 주기)과 Credential Report **메타데이터**(사용 여부, 날짜, MFA 여부)다. AWS는 이 보고서에 비밀번호나 키 값을 넣지 않는다.
+- 변수 이름을 바꿔 경고를 피하지 않았다. 경고만 사라지고 판단 근거가 남지 않기 때문이다. 대신 GitHub 알림에 사유를 기록하고 이 문서에 남겼다.
+- 증적 파일에는 계정 ID, 사용자 이름이 들어 있으므로 별도로 보호한다: 기본 마스킹, `.gitignore`, 공개 차단·HTTPS 강제·버전 관리가 적용된 비공개 S3 버킷.

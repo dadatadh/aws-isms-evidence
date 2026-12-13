@@ -125,6 +125,7 @@ evidence/20261207-223351/
   - 점검 역할의 신뢰 조건은 **이 저장소의 main 브랜치만** 허용합니다([`lab/oidc-trust-policy.json`](lab/oidc-trust-policy.json)). `sub` 조건을 빠뜨리면 다른 GitHub 저장소도 역할을 빌릴 수 있습니다.
   - `sub`는 저장소 이름이 아니라 **사용자 ID·저장소 ID** 기반 형식입니다. 저장소가 지워지거나 이름이 바뀐 뒤 같은 이름으로 만든 다른 저장소가 역할을 빌리는 것을 막습니다.
   - 권한은 `SecurityAudit`(읽기 전용) + 증적 버킷 `scans/` 경로의 `s3:PutObject`뿐입니다. 삭제·읽기 권한이 없고, 덮어써도 버전 관리로 원본이 남습니다.
+- 저장소 보안: CodeQL 정적 분석, Dependabot(취약점 알림·보안 업데이트, 월간 버전 점검), 비공개 취약점 신고([`SECURITY.md`](SECURITY.md)). CodeQL 경고는 검토 후 근거를 남겨 분류합니다([ADR-007](docs/01-design-decisions.md)).
 - 설계 이유 → [설계 결정 기록](docs/01-design-decisions.md) / 비용 0원 운영 → [계정 세팅과 비용 가드레일](docs/00-setup-and-cost-guardrails.md) / 진행 기록 → [작업 일지](docs/worklog.md)
 
 ## 로드맵
