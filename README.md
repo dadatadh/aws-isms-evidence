@@ -1,6 +1,7 @@
 # aws-isms-evidence
 
 AWS 계정을 읽기 전용으로 점검하고, 결과를 **ISMS-P 통제 항목별 증적 패키지**(원본·리포트·해시)로 만드는 도구입니다.
+가상 회사 계정에 취약점을 심고 **점검 → 조치 → 이행 확인**까지 실제 AWS 계정에서 수행했습니다.
 
 ## 왜 만들었나
 
@@ -11,19 +12,70 @@ ISMS-P 인증 준비에서 AWS 계정·권한·보안그룹 정기점검을 설�
 
 > 모든 예시 데이터는 가상입니다. 특정 회사의 데이터·구성은 포함하지 않습니다.
 
-## 점검 항목 (v0.1)
+## 점검 항목 (v0.4, 11종)
 
-| ID | 점검 | ISMS-P | 주기 |
+| ID | 점검 | ISMS-P | 데이터 출처 |
 |---|---|---|---|
-| IAM-01 | 루트 계정 MFA | 2.5.3, 2.5.5 | 매월 |
-| IAM-02 | 루트 액세스 키 미보유 | 2.5.5 | 매월 |
-| IAM-03 | 콘솔 사용자 MFA | 2.5.3 | 매월 |
-| IAM-04 | 액세스 키 90일 이내 교체 | 2.5.4 | 매월 |
-| IAM-05 | 90일 이상 미사용 자격증명 | 2.5.1, 2.5.6 | 매월 |
-| IAM-06 | 퇴사·이동자 계정 대조 (인사 명단 CSV) | 2.5.1, 2.5.6 | 매월 |
-| NET-01 | 보안그룹 0.0.0.0/0 위험 포트 | 2.6.1, 2.10.2 | 격월 |
+| IAM-01 | 루트 계정 MFA | 2.5.3, 2.5.5 | Credential Report |
+| IAM-02 | 루트 액세스 키 미보유 | 2.5.5 | Credential Report |
+| IAM-03 | 콘솔 사용자 MFA | 2.5.3 | Credential Report |
+| IAM-04 | 액세스 키 90일 이내 교체 | 2.5.4 | Credential Report |
+| IAM-05 | 90일 이상 미사용 자격증명 | 2.5.1, 2.5.6 | Credential Report |
+| IAM-06 | 퇴사·이동자 계정 대조 (인사 명단 CSV) | 2.2.5, 2.5.1, 2.5.6 | Credential Report + 인사 명단 |
+| IAM-07 | 관리자 권한 사용자 직접 부여 금지 | 2.5.5, 2.5.6 | ListUsers, ListAttachedUserPolicies |
+| IAM-08 | 계정 비밀번호 정책 | 2.5.4 | GetAccountPasswordPolicy |
+| NET-01 | 보안그룹 0.0.0.0/0 위험 포트 (22, 3389, DB 포트 등) | 2.6.1, 2.10.2 | DescribeSecurityGroups |
+| LOG-01 | CloudTrail 전체 리전 기록 | 2.9.4, 2.10.2 | DescribeTrails, GetTrailStatus |
+| DATA-01 | Credential Report 최신성 (실제 사용자 목록 대조) | 2.5.1 | Credential Report + ListUsers |
 
-매핑은 [`controls/isms_p_mapping.csv`](controls/isms_p_mapping.csv) 에 있으며, 공식 매핑이 아닌 작성자의 해석입니다.
+매핑은 [`controls/isms_p_mapping.csv`](controls/isms_p_mapping.csv)에 있으며, 공식 매핑이 아닌 작성자의 해석입니다.
+코드와 분리해 둔 이유는 보안 담당자가 엑셀로 열어 회사 기준에 맞게 고칠 수 있게 하기 위해서입니다.
+
+## 실계정 점검에서 발견한 것
+
+교재대로 따라 하지 않고 실제 계정에서 돌리며 부딪힌 문제와, 그에 맞춰 도구를 고친 기록입니다.
+
+| 발견 | 원인 | 도구 개선 |
+|---|---|---|
+| 조직 소속 샌드박스 계정에서 점검이 통째로 중단 | SCP가 일부 리전의 조회를 명시적으로 거부 | 리전별 오류를 잡아 **점검 불가(ERROR)** 로 기록하고 나머지 점검은 계속. 같은 사유로 막힌 리전은 한 줄로 묶음 |
+| 루트 MFA 미설정으로 오탐 | 루트 비밀번호가 없는 계정은 로그인 자체가 불가 | `password_enabled=false` 면 MFA 대상 아님(양호)으로 판정 |
+| **조치 후 재점검에서 삭제한 퇴사자 계정이 여전히 '취약'** | Credential Report는 4시간 동안 같은 보고서를 재사용 | **v0.4**: 보고서 생성 시각을 리포트에 표시하고, 실시간 사용자 목록과 대조하는 **DATA-01** 추가 |
+| CloudTrail에서 IAM 조치 이력이 안 보임 | IAM은 글로벌 서비스라 이벤트가 us-east-1에 기록 | 이행 확인 시 us-east-1에서 조회 |
+
+### 점검 → 조치 → 이행 확인 타임라인 (실습 계정)
+
+| 시점 (KST) | 단계 | 결과 |
+|---|---|---|
+| 12/6 12:37 | 최초 점검 | 퇴사자 계정, MFA 미설정, 관리자 권한 직접 부여, 비밀번호 정책 없음, SSH/RDP 전체 개방 탐지 |
+| 12/6 | 조치 | 퇴사자 삭제, 콘솔 접근 회수, 그룹 기반 권한 전환, 비밀번호 정책 설정, 위험 규칙 삭제 (CloudTrail에 기록) |
+| 12/6 13:28 | 조치 직후 재점검 | 삭제한 사용자가 남아 있음 → 원인이 보고서 캐시임을 확인 |
+| 12/7 22:17 | 이행 확인 | 20건 모두 양호 |
+| 12/7 22:33 | v0.4 재점검 | 21건 모두 양호, 보고서 생성 시각 표시 확인 |
+| 12/13 12:45~12:46 | DATA-01 시연 | 보고서 생성 직후 테스트 사용자 생성 → **⚠️ 확인 필요** 탐지 → 삭제 후 양호 복귀 |
+
+실제 증적 패키지는 계정 정보가 들어 있어 저장소에 올리지 않습니다(`.gitignore`). 형식은 [샘플 리포트](docs/sample-report.md)를 참고하세요.
+
+## 실습 환경
+
+실제 회사와 비슷한 상황을 재현하기 위해 별도 AWS 계정에 가상 조직을 만들었습니다. 생성과 삭제는 스크립트로 합니다.
+
+| 구성 | 재현한 상황 |
+|---|---|
+| `dev-kim` | 콘솔 로그인 가능, MFA 없음 |
+| `carol-left` | 퇴사했지만 계정이 남아 있음 ([`lab/hr_roster.csv`](lab/hr_roster.csv) 가상 인사 명단과 대조) |
+| `admin-park` | AdministratorAccess를 사용자에게 직접 부여 |
+| `ops-lee` | 정상 (콘솔 + MFA, 그룹 기반 권한) |
+| `svc-batch` | 서비스 계정 (액세스 키, 소유 부서 명시) |
+| 계정 설정 | 비밀번호 정책 없음 |
+| `lab-temp-bastion` 보안그룹 | 임시로 연 SSH(22), RDP(3389)를 0.0.0.0/0에 방치 (서버는 연결하지 않음) |
+
+```bash
+bash lab/setup.sh      # 가상 조직 생성 (확인 입력 필요)
+bash lab/teardown.sh   # 정리
+```
+
+계정 운영 원칙: 루트는 MFA를 걸고 비상용으로만 사용합니다. 일상 작업과 점검은 MFA를 쓰는 관리자 IAM 사용자로 합니다.
+실습 리소스는 IAM과 보안그룹만 사용해 비용이 들지 않습니다.
 
 ## 실행
 
@@ -31,34 +83,40 @@ ISMS-P 인증 준비에서 AWS 계정·권한·보안그룹 정기점검을 설�
 pip install -e ".[dev]"
 python -m isms_evidence demo                 # AWS 없이 가상 데이터로 리포트 생성
 python -m isms_evidence scan                 # 실제 계정 (CloudShell 권장, 읽기 전용)
-python -m isms_evidence scan --all-regions --hr-roster roster.csv
+python -m isms_evidence scan --all-regions --hr-roster lab/hr_roster.csv
 pytest -q
 ```
 
-필요 권한: AWS 관리형 정책 `SecurityAudit` (읽기 전용).
+필요 권한: AWS 관리형 정책 `SecurityAudit` (읽기 전용). 점검에 쓰는 API 호출에는 요금이 붙지 않습니다.
 
 ## 결과물
 
 ```
-evidence/20261203-210000/
+evidence/20261207-223351/
 ├── raw/credential_report.csv   # AWS 원본
 ├── raw/security_groups.json
+├── raw/iam_users.json, password_policy.json, cloudtrail.json, errors.json
 ├── findings.json               # 점검 결과
 ├── report.md                   # ISMS-P 통제 항목별 요약
-└── manifest.json               # 수집 일시·주체·파일별 SHA-256
+└── manifest.json               # 수집 일시·주체·Credential Report 생성 시각·파일별 SHA-256
 ```
 
-샘플: [docs/sample-report.md](docs/sample-report.md)
+원본과 해시를 함께 남기는 이유는 심사원이 "언제, 누가, 무엇에서 뽑은 결과이고 이후 수정하지 않았는가"를 물을 때 답하기 위해서입니다.
 
-## 설계
+## 개발
 
-- 점검 로직(순수 함수)과 AWS 수집을 분리해 계정 없이 테스트 → [설계 결정 기록](docs/01-design-decisions.md)
-- 비용 0원 운영 방법 → [계정 세팅과 비용 가드레일](docs/00-setup-and-cost-guardrails.md)
+- 점검 로직(순수 함수)과 AWS 수집을 분리해 계정 없이 테스트합니다. 실계정에서 겪은 캐시 문제도 테스트로 재현했습니다([`tests/test_freshness.py`](tests/test_freshness.py)).
+- push마다 GitHub Actions에서 ruff, pytest, demo 리포트 생성, gitleaks(비밀값 유출 검사)를 실행합니다.
+- 설계 이유 → [설계 결정 기록](docs/01-design-decisions.md) / 비용 0원 운영 → [계정 세팅과 비용 가드레일](docs/00-setup-and-cost-guardrails.md) / 진행 기록 → [작업 일지](docs/worklog.md)
 
 ## 로드맵
 
 - [x] v0.1 IAM·보안그룹 7개 점검, 증적 패키지
-- [ ] CloudTrail·S3 퍼블릭 접근·EBS 암호화 점검
-- [ ] GitHub Actions OIDC 로 월간 자동 점검
+- [x] v0.2 권한 거부(SCP) 리전을 점검 불가로 기록, 중앙 관리 루트 오탐 수정
+- [x] v0.3 관리자 권한 직접 부여, 비밀번호 정책, CloudTrail 점검
+- [x] v0.4 Credential Report 생성 시각 표시, DATA-01 최신성 점검
+- [ ] S3 퍼블릭 접근, EBS 암호화 점검
+- [ ] 증적 패키지 S3 자동 보관 (작업 환경과 증적 저장소 분리)
+- [ ] GitHub Actions OIDC로 월간 자동 점검 (장기 액세스 키 없이 SecurityAudit 역할 사용)
 - [ ] Prowler `kisa_isms_p_2023_aws` 결과와 비교
-- [ ] 미조치 항목 Slack/Teams 알림
+- [ ] 실무 적용 시 IAM Identity Center(SSO) 기반 계정 관리로 전환하는 경우의 점검 항목 정리
