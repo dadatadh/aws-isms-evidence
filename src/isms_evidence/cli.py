@@ -2,6 +2,7 @@
 
   python -m isms_evidence scan                      # 실제 AWS 계정 점검 (리전: AWS_REGION 또는 ap-northeast-2)
   python -m isms_evidence scan --all-regions --hr-roster lab/hr_roster.csv
+  python -m isms_evidence scan --upload s3://<증적 버킷>/scans   # 증적을 S3 에도 보관
   python -m isms_evidence demo                      # AWS 없이 가상 데이터로 리포트 만들어 보기
 """
 from __future__ import annotations
@@ -22,6 +23,7 @@ from isms_evidence.checks.account import (
 )
 from isms_evidence.checks.iam import IAM_CHECKS, check_leavers, parse_credential_report
 from isms_evidence.checks.network import check_open_security_groups
+from isms_evidence.checks.s3 import check_s3
 from isms_evidence.mapping import enrich, load_mapping
 from isms_evidence.models import Finding, Status
 from isms_evidence.report import write_package
@@ -32,7 +34,7 @@ FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 def run_checks(data: dict, roster: list[dict] | None, now: datetime,
                errors: list[Finding] | None = None) -> list[Finding]:
     """data 키: credential_report(csv 문자열), credential_report_generated(datetime, 선택),
-    security_groups, users, password_policy, trails.
+    security_groups, users, password_policy, trails, s3_buckets, s3_account_pab.
 
     수집에 실패한 항목은 data 에 넣지 않고 errors 로 넘긴다. 그러면 그 점검은
     PASS 로 잘못 판정되지 않고 '점검 불가(ERROR)'로만 남는다.
@@ -54,6 +56,8 @@ def run_checks(data: dict, roster: list[dict] | None, now: datetime,
         findings += check_password_policy(data["password_policy"])
     if "trails" in data:
         findings += check_cloudtrail(data["trails"])
+    if "s3_buckets" in data:
+        findings += check_s3(data["s3_buckets"], data.get("s3_account_pab"))
     if data.get("security_groups") or "NET-01" not in failed:
         findings += check_open_security_groups(data.get("security_groups", []))
 
@@ -104,6 +108,15 @@ def cmd_scan(args) -> int:
             errors.append(Finding(check_id, Status.ERROR, "account", f"조회 불가 - {collectors.short_error(e)}"))
             raw_errors[key] = str(e)
 
+    try:
+        data["s3_account_pab"] = collectors.s3_account_public_access_block(session, identity["Account"])
+        data["s3_buckets"], s3_errors = collectors.s3_buckets(session)
+        errors += [Finding("S3-02", Status.ERROR, name, f"조회 불가 - {msg}") for name, msg in s3_errors.items()]
+        raw_errors.update({f"s3/{n}": m for n, m in s3_errors.items()})
+    except ClientError as e:
+        errors.append(Finding("S3-01", Status.ERROR, "account", f"조회 불가 - {collectors.short_error(e)}"))
+        raw_errors["s3"] = str(e)
+
     data["security_groups"], sg_errors = collectors.security_groups(session, regions)
     errors += group_region_errors("NET-01", sg_errors)
     raw_errors.update({f"security_groups/{r}": m for r, m in sg_errors.items()})
@@ -116,9 +129,12 @@ def cmd_scan(args) -> int:
         "iam_users.json": json.dumps(data.get("users"), ensure_ascii=False, indent=2, default=str),
         "password_policy.json": json.dumps(data.get("password_policy"), ensure_ascii=False, indent=2, default=str),
         "cloudtrail.json": json.dumps(data.get("trails"), ensure_ascii=False, indent=2, default=str),
+        "s3_buckets.json": json.dumps(data.get("s3_buckets"), ensure_ascii=False, indent=2, default=str),
+        "s3_account_public_access_block.json": json.dumps(data.get("s3_account_pab"), indent=2, default=str),
         "errors.json": json.dumps(raw_errors, ensure_ascii=False, indent=2),
     }
-    return _finish(args, raw, findings, identity, now, report_generated)
+    upload = (lambda folder: collectors.upload_package(session, folder, args.upload)) if args.upload else None
+    return _finish(args, raw, findings, identity, now, report_generated, upload)
 
 
 def cmd_demo(args) -> int:
@@ -130,6 +146,8 @@ def cmd_demo(args) -> int:
         "password_policy": None,
         "trails": [],
         "credential_report_generated": now - timedelta(minutes=5),
+        "s3_buckets": json.loads((FIXTURES / "s3_buckets.json").read_text(encoding="utf-8")),
+        "s3_account_pab": None,
     }
     roster = _read_roster(str(FIXTURES / "hr_roster.csv"))
     identity = {"Account": "123456789012", "Arn": "arn:aws:iam::123456789012:user/demo-auditor"}
@@ -139,11 +157,14 @@ def cmd_demo(args) -> int:
     return _finish(args, raw, findings, identity, now, data["credential_report_generated"])
 
 
-def _finish(args, raw, findings, identity, now, report_generated=None) -> int:
+def _finish(args, raw, findings, identity, now, report_generated=None, upload=None) -> int:
     folder = write_package(Path(args.out), raw, findings, identity, now, mask=not args.no_mask,
                            report_generated=report_generated)
     fails = sum(f.status == Status.FAIL for f in findings)
     print(f"증적 패키지: {folder}")
+    if upload:
+        dest, count = upload(folder)
+        print(f"S3 보관: 파일 {count}개 → {dest}")
     print(f"취약 {fails}건 / 전체 {len(findings)}건 → {folder / 'report.md'}")
     # CI에서 쓸 때: --fail-on-findings 를 주면 취약 항목이 있을 때 종료 코드 1
     return 1 if (args.fail_on_findings and fails) else 0
@@ -162,5 +183,7 @@ def main(argv: list[str] | None = None) -> int:
     scan.add_argument("--region", default=None, help="기본값: AWS_REGION 환경변수(CloudShell은 자동 설정)")
     scan.add_argument("--all-regions", action="store_true")
     scan.add_argument("--hr-roster", default=None, help="인사 명단 CSV (iam_user, employee_status, dept)")
+    scan.add_argument("--upload", default=None, metavar="S3_URI",
+                      help="증적 패키지를 올릴 S3 위치 (예: s3://my-evidence-bucket/scans)")
     args = p.parse_args(argv)
     return cmd_scan(args) if args.cmd == "scan" else cmd_demo(args)

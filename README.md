@@ -12,7 +12,7 @@ ISMS-P 인증 준비에서 AWS 계정·권한·보안그룹 정기점검을 설�
 
 > 모든 예시 데이터는 가상입니다. 특정 회사의 데이터·구성은 포함하지 않습니다.
 
-## 점검 항목 (v0.4, 11종)
+## 점검 항목 (v0.5, 15종)
 
 | ID | 점검 | ISMS-P | 데이터 출처 |
 |---|---|---|---|
@@ -27,6 +27,10 @@ ISMS-P 인증 준비에서 AWS 계정·권한·보안그룹 정기점검을 설�
 | NET-01 | 보안그룹 0.0.0.0/0 위험 포트 (22, 3389, DB 포트 등) | 2.6.1, 2.10.2 | DescribeSecurityGroups |
 | LOG-01 | CloudTrail 전체 리전 기록 | 2.9.4, 2.10.2 | DescribeTrails, GetTrailStatus |
 | DATA-01 | Credential Report 최신성 (실제 사용자 목록 대조) | 2.5.1 | Credential Report + ListUsers |
+| S3-01 | 계정 단위 퍼블릭 액세스 차단 | 2.10.2 | GetPublicAccessBlock (s3control) |
+| S3-02 | 버킷 공개 여부 (버킷 차단, 정책 공개 상태) | 2.10.2 | GetBucketPublicAccessBlock, GetBucketPolicyStatus |
+| S3-03 | HTTPS 강제 (전송 구간 암호화) | 2.7.1 | GetBucketPolicy |
+| S3-04 | 버전 관리 | 2.9.3 | GetBucketVersioning |
 
 매핑은 [`controls/isms_p_mapping.csv`](controls/isms_p_mapping.csv)에 있으며, 공식 매핑이 아닌 작성자의 해석입니다.
 코드와 분리해 둔 이유는 보안 담당자가 엑셀로 열어 회사 기준에 맞게 고칠 수 있게 하기 위해서입니다.
@@ -84,10 +88,12 @@ pip install -e ".[dev]"
 python -m isms_evidence demo                 # AWS 없이 가상 데이터로 리포트 생성
 python -m isms_evidence scan                 # 실제 계정 (CloudShell 권장, 읽기 전용)
 python -m isms_evidence scan --all-regions --hr-roster lab/hr_roster.csv
+python -m isms_evidence scan --hr-roster lab/hr_roster.csv --upload s3://<증적 버킷>/scans   # 증적을 S3에 보관
 pytest -q
 ```
 
 필요 권한: AWS 관리형 정책 `SecurityAudit` (읽기 전용). 점검에 쓰는 API 호출에는 요금이 붙지 않습니다.
+`--upload`를 쓸 때만 증적 버킷 한정 `s3:PutObject`가 추가로 필요합니다.
 
 ## 결과물
 
@@ -95,7 +101,7 @@ pytest -q
 evidence/20261207-223351/
 ├── raw/credential_report.csv   # AWS 원본
 ├── raw/security_groups.json
-├── raw/iam_users.json, password_policy.json, cloudtrail.json, errors.json
+├── raw/iam_users.json, password_policy.json, cloudtrail.json, s3_buckets.json, errors.json
 ├── findings.json               # 점검 결과
 ├── report.md                   # ISMS-P 통제 항목별 요약
 └── manifest.json               # 수집 일시·주체·Credential Report 생성 시각·파일별 SHA-256
@@ -115,8 +121,8 @@ evidence/20261207-223351/
 - [x] v0.2 권한 거부(SCP) 리전을 점검 불가로 기록, 중앙 관리 루트 오탐 수정
 - [x] v0.3 관리자 권한 직접 부여, 비밀번호 정책, CloudTrail 점검
 - [x] v0.4 Credential Report 생성 시각 표시, DATA-01 최신성 점검
-- [ ] S3 퍼블릭 접근, EBS 암호화 점검
-- [ ] 증적 패키지 S3 자동 보관 (작업 환경과 증적 저장소 분리)
+- [x] v0.5 S3 점검 4종, 증적 패키지 S3 보관(`--upload`)
+- [ ] S3 Object Lock으로 증적 삭제 방지(WORM)
 - [ ] GitHub Actions OIDC로 월간 자동 점검 (장기 액세스 키 없이 SecurityAudit 역할 사용)
 - [ ] Prowler `kisa_isms_p_2023_aws` 결과와 비교
 - [ ] 실무 적용 시 IAM Identity Center(SSO) 기반 계정 관리로 전환하는 경우의 점검 항목 정리

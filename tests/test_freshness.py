@@ -32,3 +32,4 @@ def test_matching_lists_is_pass_and_root_is_ignored():
 def test_report_header_shows_generated_time():
     md = render_markdown([], {"Account": "1", "Arn": "a"}, NOW, GENERATED)
     assert "Credential Report 생성: 2026-12-06 12:37 (KST)" in md
+

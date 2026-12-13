@@ -6,7 +6,11 @@
     iam:ListAttachedUserPolicies, iam:ListGroupsForUser, iam:GetAccountPasswordPolicy
   - ec2:DescribeRegions, ec2:DescribeSecurityGroups
   - cloudtrail:DescribeTrails, cloudtrail:GetTrailStatus
+  - s3:ListAllMyBuckets, s3:GetBucketLocation, s3:GetBucketPublicAccessBlock, s3:GetBucketPolicy,
+    s3:GetBucketPolicyStatus, s3:GetBucketVersioning, s3:GetAccountPublicAccessBlock
 이 API 호출 자체에는 요금이 붙지 않는다.
+
+예외: --upload 를 쓰면 증적 버킷에 s3:PutObject 권한이 추가로 필요하다 (그 버킷 한정으로만 부여).
 """
 from __future__ import annotations
 
@@ -104,3 +108,60 @@ def security_groups(session: boto3.Session, regions: list[str]) -> tuple[list[di
 def enabled_regions(session: boto3.Session) -> list[str]:
     ec2 = session.client("ec2", region_name=session.region_name or "ap-northeast-2")
     return sorted(r["RegionName"] for r in ec2.describe_regions()["Regions"])
+
+
+def _error_code(e: ClientError) -> str:
+    return e.response.get("Error", {}).get("Code", "")
+
+
+def s3_account_public_access_block(session: boto3.Session, account_id: str) -> dict | None:
+    try:
+        resp = session.client("s3control").get_public_access_block(AccountId=account_id)
+        return resp["PublicAccessBlockConfiguration"]
+    except ClientError as e:
+        if _error_code(e) == "NoSuchPublicAccessBlockConfiguration":
+            return None  # 한 번도 설정하지 않은 상태 = 꺼짐
+        raise
+
+
+def s3_buckets(session: boto3.Session) -> tuple[list[dict], dict[str, str]]:
+    """버킷별 공개 차단·정책·버전 관리 상태를 모은다. 버킷 하나가 막혀도 나머지는 계속 본다."""
+    s3 = session.client("s3")
+    out: list[dict] = []
+    errors: dict[str, str] = {}
+    for b in s3.list_buckets().get("Buckets", []):
+        name = b["Name"]
+        try:
+            region = s3.get_bucket_location(Bucket=name).get("LocationConstraint") or "us-east-1"
+            c = session.client("s3", region_name=region)  # 버킷이 있는 리전으로 물어야 한다
+            item = {"Name": name, "Region": region}
+            try:
+                item["PublicAccessBlock"] = c.get_public_access_block(Bucket=name)["PublicAccessBlockConfiguration"]
+            except ClientError as e:
+                if _error_code(e) != "NoSuchPublicAccessBlockConfiguration":
+                    raise
+                item["PublicAccessBlock"] = None
+            try:
+                item["Policy"] = c.get_bucket_policy(Bucket=name)["Policy"]
+                item["PolicyIsPublic"] = c.get_bucket_policy_status(Bucket=name)["PolicyStatus"]["IsPublic"]
+            except ClientError as e:
+                if _error_code(e) != "NoSuchBucketPolicy":
+                    raise
+                item["Policy"], item["PolicyIsPublic"] = None, False
+            item["Versioning"] = c.get_bucket_versioning(Bucket=name).get("Status")
+            out.append(item)
+        except ClientError as e:
+            errors[name] = short_error(e)
+    return out, errors
+
+
+def upload_package(session: boto3.Session, folder, s3_uri: str) -> tuple[str, int]:
+    """증적 패키지를 S3 에 올린다. manifest.json 을 마지막에 올려, manifest 가 있으면 '업로드 완료'로 볼 수 있게 한다."""
+    bucket, _, prefix = s3_uri.removeprefix("s3://").partition("/")
+    base = f"{prefix.strip('/')}/{folder.name}" if prefix.strip("/") else folder.name
+    files = sorted(p for p in folder.rglob("*") if p.is_file())
+    files.sort(key=lambda p: p.name == "manifest.json")
+    s3 = session.client("s3")
+    for p in files:
+        s3.upload_file(str(p), bucket, f"{base}/{p.relative_to(folder).as_posix()}")
+    return f"s3://{bucket}/{base}/", len(files)

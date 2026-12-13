@@ -4,7 +4,7 @@
 - 대상 계정: 1234****12
 - 수집 주체: arn:aws:iam::1234****12:user/demo-auditor
 - Credential Report 생성: 2026-12-03 20:55 (KST) (최대 4시간 캐시되는 보고서)
-- 결과: 전체 24건 · 양호 13 · 취약 10 · 확인 필요 1 · 점검 불가 0
+- 결과: 전체 31건 · 양호 16 · 취약 14 · 확인 필요 1 · 점검 불가 0
 
 ## ISMS-P 통제 항목별 요약
 
@@ -17,8 +17,10 @@
 | 2.5.5 특수 계정 및 권한 관리 | IAM-01, IAM-02, IAM-07 | 5 | 1 | 0 | 취약 |
 | 2.5.6 접근권한 검토 | IAM-05, IAM-06, IAM-07 | 5 | 4 | 1 | 취약 |
 | 2.6.1 네트워크 접근 | NET-01 | 2 | 2 | 0 | 취약 |
+| 2.7.1 암호정책 적용 | S3-03 | 1 | 1 | 0 | 취약 |
+| 2.9.3 백업 및 복구관리 | S3-04 | 1 | 1 | 0 | 취약 |
 | 2.9.4 로그 및 접속기록 관리 | LOG-01 | 0 | 1 | 0 | 취약 |
-| 2.10.2 클라우드 보안 | LOG-01, NET-01 | 2 | 3 | 0 | 취약 |
+| 2.10.2 클라우드 보안 | LOG-01, NET-01, S3-01, S3-02 | 3 | 5 | 0 | 취약 |
 
 ## 조치가 필요한 항목
 
@@ -31,10 +33,14 @@
 | ❌ FAIL | HIGH | LOG-01 CloudTrail 전체 리전 기록 | `account` | CloudTrail 트레일 없음 - 관리 작업 감사 로그가 남지 않음 | 모든 리전을 기록하는 트레일 생성 후 로그 버킷 접근 제한·수명주기 설정 |
 | ❌ FAIL | HIGH | NET-01 보안그룹 전체 허용(0.0.0.0/0) 위험 포트 차단 | `ap-northeast-2/sg-0adm000000000002(bastion-temp)` | 22/SSH ← 0.0.0.0/0 | 관리·DB 포트는 허용 IP 대역으로 제한하거나 SSM Session Manager로 대체 |
 | ❌ FAIL | HIGH | NET-01 보안그룹 전체 허용(0.0.0.0/0) 위험 포트 차단 | `us-east-1/sg-0all000000000004(test-anything)` | ALL TRAFFIC ← ::/0 | 관리·DB 포트는 허용 IP 대역으로 제한하거나 SSM Session Manager로 대체 |
+| ❌ FAIL | HIGH | S3-01 S3 계정 단위 퍼블릭 액세스 차단 | `account` | 계정 단위 퍼블릭 액세스 차단이 설정되지 않음 | S3 콘솔 > 이 계정의 퍼블릭 액세스 차단 설정에서 4개 항목 모두 켜기 |
+| ❌ FAIL | HIGH | S3-02 S3 버킷 공개 여부 | `demo-marketing-assets` | 버킷 정책이 공개(누구나 접근 가능) 상태 | 공개 정책 제거 후 버킷 단위 퍼블릭 액세스 차단 켜기(공개가 꼭 필요하면 CloudFront 등으로 대체) |
 | ❌ FAIL | MEDIUM | IAM-04 액세스 키 90일 이내 교체 | `svc-batch/key1` | 키 사용 기간 263일 | 90일 초과 키 교체(신규 발급→적용 확인→기존 키 비활성화→삭제) |
 | ❌ FAIL | MEDIUM | IAM-05 90일 이상 미사용 자격증명 정리 | `svc-batch/key1` | 마지막 사용 후 124일 경과 | 미사용 비밀번호·액세스 키 비활성화 후 소유자 확인을 거쳐 삭제 |
 | ❌ FAIL | MEDIUM | IAM-05 90일 이상 미사용 자격증명 정리 | `carol-left/password` | 마지막 콘솔 로그인 후 146일 경과 | 미사용 비밀번호·액세스 키 비활성화 후 소유자 확인을 거쳐 삭제 |
 | ❌ FAIL | MEDIUM | IAM-08 계정 비밀번호 정책 설정 | `account` | 비밀번호 정책이 설정되지 않음 (AWS 기본값만 적용) | 최소 8자 이상·3종류 이상 조합·재사용 금지·90일 이내 변경으로 정책 설정 |
+| ❌ FAIL | MEDIUM | S3-03 S3 전송 구간 암호화(HTTPS 강제) | `demo-marketing-assets` | HTTPS 강제 정책 없음 - 비암호화 전송 허용 | aws:SecureTransport가 false인 요청을 모두 거부하는 Deny 문을 버킷 정책에 추가 |
+| ❌ FAIL | MEDIUM | S3-04 S3 버전 관리 | `demo-marketing-assets` | 버전 관리 꺼짐 | 버전 관리를 켜고 이전 버전 보관 기간을 수명 주기 규칙으로 관리 |
 
 ## 전체 결과
 
@@ -64,5 +70,12 @@
 | ❌ | NET-01 | `ap-northeast-2/sg-0adm000000000002(bastion-temp)` | 22/SSH ← 0.0.0.0/0 |
 | ✅ | NET-01 | `ap-northeast-2/sg-0db0000000000003(rds-internal)` | 전체 허용된 위험 포트 없음 |
 | ❌ | NET-01 | `us-east-1/sg-0all000000000004(test-anything)` | ALL TRAFFIC ← ::/0 |
+| ❌ | S3-01 | `account` | 계정 단위 퍼블릭 액세스 차단이 설정되지 않음 |
+| ✅ | S3-02 | `demo-evidence-bucket` | 버킷 단위 퍼블릭 액세스 차단 모두 켜짐 |
+| ❌ | S3-02 | `demo-marketing-assets` | 버킷 정책이 공개(누구나 접근 가능) 상태 |
+| ✅ | S3-03 | `demo-evidence-bucket` | 비암호화(HTTP) 요청 거부 정책 있음 |
+| ❌ | S3-03 | `demo-marketing-assets` | HTTPS 강제 정책 없음 - 비암호화 전송 허용 |
+| ✅ | S3-04 | `demo-evidence-bucket` | 버전 관리 켜짐 |
+| ❌ | S3-04 | `demo-marketing-assets` | 버전 관리 꺼짐 |
 
 > 원본 데이터와 파일별 SHA-256 해시는 같은 폴더의 `raw/`, `manifest.json`에 있습니다.

@@ -1,6 +1,6 @@
 [project]
 name = "aws-isms-evidence"
-version = "0.4.0"
+version = "0.5.0"
 description = "AWS 계정을 점검해 ISMS-P 통제 항목별 증적 패키지를 만드는 도구"
 requires-python = ">=3.10"
 dependencies = ["boto3>=1.34"]

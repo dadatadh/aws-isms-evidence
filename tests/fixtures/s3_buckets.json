@@ -1,0 +1,10 @@
+[
+  {"Name": "demo-evidence-bucket", "Region": "ap-northeast-2",
+   "PublicAccessBlock": {"BlockPublicAcls": true, "IgnorePublicAcls": true, "BlockPublicPolicy": true, "RestrictPublicBuckets": true},
+   "Policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"DenyInsecureTransport\",\"Effect\":\"Deny\",\"Principal\":\"*\",\"Action\":\"s3:*\",\"Resource\":[\"arn:aws:s3:::demo-evidence-bucket\",\"arn:aws:s3:::demo-evidence-bucket/*\"],\"Condition\":{\"Bool\":{\"aws:SecureTransport\":\"false\"}}}]}",
+   "PolicyIsPublic": false, "Versioning": "Enabled"},
+  {"Name": "demo-marketing-assets", "Region": "ap-northeast-2",
+   "PublicAccessBlock": null,
+   "Policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":\"*\",\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::demo-marketing-assets/*\"}]}",
+   "PolicyIsPublic": true, "Versioning": null}
+]
