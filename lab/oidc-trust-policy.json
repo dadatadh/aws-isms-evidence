@@ -4,12 +4,14 @@
     {
       "Sid": "GitHubActionsMainBranchOnly",
       "Effect": "Allow",
-      "Principal": {"Federated": "arn:aws:iam::ACCOUNT_ID:oidc-provider/token.actions.githubusercontent.com"},
+      "Principal": {
+        "Federated": "arn:aws:iam::ACCOUNT_ID:oidc-provider/token.actions.githubusercontent.com"
+      },
       "Action": "sts:AssumeRoleWithWebIdentity",
       "Condition": {
         "StringEquals": {
           "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-          "token.actions.githubusercontent.com:sub": "repo:dadatadh/aws-isms-evidence:ref:refs/heads/main"
+          "token.actions.githubusercontent.com:sub": "repo:dadatadh@121159622/aws-isms-evidence@1482120703:ref:refs/heads/main"
         }
       }
     }

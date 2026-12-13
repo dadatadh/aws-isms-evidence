@@ -24,7 +24,8 @@
 ## ADR-004. 장기 액세스 키를 쓰지 않는다
 
 - 1~2주차 CloudShell, 3주차부터 GitHub OIDC + `SecurityAudit` 역할. 도구가 점검하는 원칙을 도구 운영에도 적용한다.
-- 구현(v0.6): 역할 `isms-evidence-scanner`. 신뢰 조건 `aud=sts.amazonaws.com`, `sub=repo:dadatadh/aws-isms-evidence:ref:refs/heads/main`. 세션 최대 1시간.
+- 구현(v0.6): 역할 `isms-evidence-scanner`. 신뢰 조건 `aud=sts.amazonaws.com`, `sub=repo:dadatadh@<사용자ID>/aws-isms-evidence@<저장소ID>:ref:refs/heads/main`. 세션 최대 1시간.
+- `sub`는 처음에 이름 기반 형식으로 넣었다가 첫 실행이 거부되었다. 2026년 7월 이후 만든 저장소는 GitHub이 ID 기반(immutable) 형식을 발급한다. CloudTrail에 남은 실패 요청의 실제 `sub`로 확인하고, 이름 기반 형식은 함께 허용하지 않았다. 둘 다 허용하면 이름 재사용 공격의 빈틈이 다시 열리기 때문이다.
 - 역할 ARN과 버킷 이름은 비밀값이 아니지만 Secrets 로 둔다. 공개 저장소의 실행 로그에서 계정 번호가 가려지게 하기 위해서다.
 
 ## ADR-005. S3 는 '기본값으로 꺼져 있는 것'을 점검한다
