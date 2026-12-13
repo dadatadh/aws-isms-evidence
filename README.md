@@ -118,6 +118,9 @@ evidence/20261207-223351/
 
 - 점검 로직(순수 함수)과 AWS 수집을 분리해 계정 없이 테스트합니다. 실계정에서 겪은 캐시 문제도 테스트로 재현했습니다([`tests/test_freshness.py`](tests/test_freshness.py)).
 - push마다 GitHub Actions에서 ruff, pytest, demo 리포트 생성, gitleaks(비밀값 유출 검사)를 실행합니다.
+- **월간 정기점검 자동화** ([`scan.yml`](.github/workflows/scan.yml)): 매월 1일 GitHub Actions가 OIDC로 1시간짜리 임시 자격증명을 받아 점검하고 증적을 S3에 보관합니다. 저장소에는 액세스 키가 없습니다.
+  - 점검 역할의 신뢰 조건은 **이 저장소의 main 브랜치만** 허용합니다([`lab/oidc-trust-policy.json`](lab/oidc-trust-policy.json)). `sub` 조건을 빠뜨리면 다른 GitHub 저장소도 역할을 빌릴 수 있습니다.
+  - 권한은 `SecurityAudit`(읽기 전용) + 증적 버킷 `scans/` 경로의 `s3:PutObject`뿐입니다. 삭제·읽기 권한이 없고, 덮어써도 버전 관리로 원본이 남습니다.
 - 설계 이유 → [설계 결정 기록](docs/01-design-decisions.md) / 비용 0원 운영 → [계정 세팅과 비용 가드레일](docs/00-setup-and-cost-guardrails.md) / 진행 기록 → [작업 일지](docs/worklog.md)
 
 ## 로드맵
@@ -128,6 +131,6 @@ evidence/20261207-223351/
 - [x] v0.4 Credential Report 생성 시각 표시, DATA-01 최신성 점검
 - [x] v0.5 S3 점검 4종, 증적 패키지 S3 보관(`--upload`)
 - [ ] S3 Object Lock으로 증적 삭제 방지(WORM)
-- [ ] GitHub Actions OIDC로 월간 자동 점검 (장기 액세스 키 없이 SecurityAudit 역할 사용)
+- [x] v0.6 GitHub Actions OIDC 월간 자동 점검 (장기 액세스 키 없이 SecurityAudit 역할, 증적 S3 보관)
 - [ ] Prowler `kisa_isms_p_2023_aws` 결과와 비교
 - [ ] 실무 적용 시 IAM Identity Center(SSO) 기반 계정 관리로 전환하는 경우의 점검 항목 정리

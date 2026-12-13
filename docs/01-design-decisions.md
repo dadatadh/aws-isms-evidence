@@ -24,6 +24,8 @@
 ## ADR-004. 장기 액세스 키를 쓰지 않는다
 
 - 1~2주차 CloudShell, 3주차부터 GitHub OIDC + `SecurityAudit` 역할. 도구가 점검하는 원칙을 도구 운영에도 적용한다.
+- 구현(v0.6): 역할 `isms-evidence-scanner`. 신뢰 조건 `aud=sts.amazonaws.com`, `sub=repo:dadatadh/aws-isms-evidence:ref:refs/heads/main`. 세션 최대 1시간.
+- 역할 ARN과 버킷 이름은 비밀값이 아니지만 Secrets 로 둔다. 공개 저장소의 실행 로그에서 계정 번호가 가려지게 하기 위해서다.
 
 ## ADR-005. S3 는 '기본값으로 꺼져 있는 것'을 점검한다
 
