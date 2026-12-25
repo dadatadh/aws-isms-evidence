@@ -86,7 +86,7 @@ ISMS-P 인증 준비에서 AWS 계정·권한·보안그룹 정기점검을 설�
 
 - 점검 범위는 Prowler가 훨씬 넓습니다. 전체 취약점 탐지는 Prowler에 맡기고, 이 도구는 심사 증적과 인사 명단 대조에 집중합니다.
 - 비교하면서 **이 도구의 빈틈도 찾았습니다.** LOG-01이 "전체 리전 기록 중"만 보고, 관리 이벤트를 실제로 기록하는지는 보지 않았습니다. v0.7에서 이벤트 선택기까지 점검하도록 고쳤습니다.
-- **Prowler의 오탐도 확인했습니다.** `cloudtrail_multi_region_enabled_logging_management_events`는 고급 이벤트 선택기의 이름이 `Management events selector`인지로 판정합니다. 실습 계정의 이름은 `관리 이벤트 선택기`여서, 관리 이벤트를 모두 기록하는데도 취약으로 나왔습니다. 이 도구는 이름이 아니라 조건(`eventCategory`, `readOnly`)으로 판정합니다.
+- **Prowler의 오탐도 발견해 원인을 찾았습니다.** `cloudtrail_multi_region_enabled_logging_management_events`는 고급 이벤트 선택기의 이름이 `Management events selector`인지로 판정합니다. 실습 계정의 이름은 `관리 이벤트 선택기`여서, 관리 이벤트를 모두 기록하는데도 취약으로 나왔습니다. 이 도구는 이름이 아니라 조건(`eventCategory`, `readOnly`)으로 판정합니다. 확인해 보니 같은 문제가 이미 제보돼 있어([#13033](https://github.com/prowler-cloud/prowler/issues/13033)) 새로 제보하지 않았습니다.
 
 ### 점검 → 조치 → 이행 확인 타임라인 (실습 계정)
 
