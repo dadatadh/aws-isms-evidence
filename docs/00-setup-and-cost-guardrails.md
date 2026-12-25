@@ -54,5 +54,5 @@
 ## 5. 깃허브에 올리면 안 되는 것
 
 - 액세스 키, 계정 ID, 실제 IAM 사용자명, 실제 점검 결과(`evidence/` 는 .gitignore 처리됨)
-- **회사(유니클로) 데이터·구성·사내 문서.** 회사 경험은 README 에 "문제의식" 으로만 쓰고, 데이터는 모두 가상으로 만든다.
+- **회사 데이터·구성·사내 문서.** 회사 경험은 README 에 "문제의식" 으로만 쓰고, 데이터는 모두 가상으로 만든다.
 - pre-commit 의 gitleaks 와 GitHub 저장소 설정의 Secret scanning / Push protection 을 켜 둔다.
