@@ -1,7 +1,29 @@
 # aws-isms-evidence
 
+[![ci](https://github.com/dadatadh/aws-isms-evidence/actions/workflows/ci.yml/badge.svg)](https://github.com/dadatadh/aws-isms-evidence/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/dadatadh/aws-isms-evidence/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/dadatadh/aws-isms-evidence/actions/workflows/github-code-scanning/codeql)
+[![monthly-scan](https://github.com/dadatadh/aws-isms-evidence/actions/workflows/scan.yml/badge.svg)](https://github.com/dadatadh/aws-isms-evidence/actions/workflows/scan.yml)
+
 AWS 계정을 읽기 전용으로 점검하고, 결과를 **ISMS-P 통제 항목별 증적 패키지**(원본·리포트·해시)로 만드는 도구입니다.
 가상 회사 계정에 취약점을 심고 **점검 → 조치 → 이행 확인**까지 실제 AWS 계정에서 수행했습니다.
+
+## 한눈에 보기
+
+| 구분 | 내용 |
+|---|---|
+| 점검 범위 | IAM·네트워크·로그·S3 15종, ISMS-P 통제 항목과 연결 |
+| 실계정 검증 | 직접 심지 않은 취약점 3건을 찾아 조치하고, 재점검에서 28건 모두 양호 확인 |
+| 자동화 | GitHub Actions가 매월 점검하고 증적을 S3에 보관. AWS 액세스 키는 쓰지 않음(OIDC) |
+| 권한 | 읽기 전용(`SecurityAudit`) + 증적 버킷 쓰기만 |
+
+```mermaid
+flowchart LR
+    A[GitHub Actions<br/>매월 1일] -->|OIDC 임시 자격증명 1시간| B[점검 전용 IAM 역할<br/>읽기 전용]
+    B --> C[AWS 설정 수집]
+    C --> D[점검 15종<br/>ISMS-P 매핑]
+    D --> E[증적 패키지<br/>원본 · 리포트 · SHA-256]
+    E --> F[(S3 증적 버킷<br/>버전 관리 · HTTPS 강제)]
+```
 
 ## 왜 만들었나
 
@@ -12,7 +34,7 @@ ISMS-P 인증 준비에서 AWS 계정·권한·보안그룹 정기점검을 설�
 
 > 모든 예시 데이터는 가상입니다. 특정 회사의 데이터·구성은 포함하지 않습니다.
 
-## 점검 항목 (v0.5, 15종)
+## 점검 항목 (15종)
 
 | ID | 점검 | ISMS-P | 데이터 출처 |
 |---|---|---|---|
@@ -37,7 +59,7 @@ ISMS-P 인증 준비에서 AWS 계정·권한·보안그룹 정기점검을 설�
 
 ## 실계정 점검에서 발견한 것
 
-교재대로 따라 하지 않고 실제 계정에서 돌리며 부딪힌 문제와, 그에 맞춰 도구를 고친 기록입니다.
+실제 계정에서 돌리며 부딪힌 문제와, 그에 맞춰 도구를 고친 기록입니다.
 
 | 발견 | 원인 | 도구 개선 |
 |---|---|---|
@@ -125,6 +147,7 @@ evidence/20261207-223351/
   - 점검 역할의 신뢰 조건은 **이 저장소의 main 브랜치만** 허용합니다([`lab/oidc-trust-policy.json`](lab/oidc-trust-policy.json)). `sub` 조건을 빠뜨리면 다른 GitHub 저장소도 역할을 빌릴 수 있습니다.
   - `sub`는 저장소 이름이 아니라 **사용자 ID·저장소 ID** 기반 형식입니다. 저장소가 지워지거나 이름이 바뀐 뒤 같은 이름으로 만든 다른 저장소가 역할을 빌리는 것을 막습니다.
   - 권한은 `SecurityAudit`(읽기 전용) + 증적 버킷 `scans/` 경로의 `s3:PutObject`뿐입니다. 삭제·읽기 권한이 없고, 덮어써도 버전 관리로 원본이 남습니다.
+- GitHub Actions는 태그가 아니라 **커밋 SHA로 고정**합니다. 태그는 나중에 다른 코드로 바뀔 수 있기 때문입니다([ADR-008](docs/01-design-decisions.md)).
 - 저장소 보안: CodeQL 정적 분석, Dependabot(취약점 알림·보안 업데이트, 월간 버전 점검), 비공개 취약점 신고([`SECURITY.md`](SECURITY.md)). CodeQL 경고는 검토 후 근거를 남겨 분류합니다([ADR-007](docs/01-design-decisions.md)).
 - 설계 이유 → [설계 결정 기록](docs/01-design-decisions.md) / 비용 0원 운영 → [계정 세팅과 비용 가드레일](docs/00-setup-and-cost-guardrails.md) / 진행 기록 → [작업 일지](docs/worklog.md)
 
@@ -135,7 +158,7 @@ evidence/20261207-223351/
 - [x] v0.3 관리자 권한 직접 부여, 비밀번호 정책, CloudTrail 점검
 - [x] v0.4 Credential Report 생성 시각 표시, DATA-01 최신성 점검
 - [x] v0.5 S3 점검 4종, 증적 패키지 S3 보관(`--upload`)
-- [ ] S3 Object Lock으로 증적 삭제 방지(WORM)
 - [x] v0.6 GitHub Actions OIDC 월간 자동 점검 (장기 액세스 키 없이 SecurityAudit 역할, 증적 S3 보관)
+- [ ] S3 Object Lock으로 증적 삭제 방지(WORM)
 - [ ] Prowler `kisa_isms_p_2023_aws` 결과와 비교
 - [ ] 실무 적용 시 IAM Identity Center(SSO) 기반 계정 관리로 전환하는 경우의 점검 항목 정리
