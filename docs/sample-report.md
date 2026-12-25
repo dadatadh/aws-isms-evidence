@@ -30,7 +30,7 @@
 | ⚠️ WARN | HIGH | IAM-06 퇴사·이동자 계정 대조 | `svc-batch` | 인사 명단에 없는 계정 (서비스 계정이면 소유 부서 기록 필요) | 퇴사자 계정 즉시 비활성화·삭제하고 소유자 미확인 계정은 담당 부서 확인 |
 | ❌ FAIL | HIGH | IAM-06 퇴사·이동자 계정 대조 | `carol-left` | 퇴사자 계정이 남아 있음 (영업지원팀) | 퇴사자 계정 즉시 비활성화·삭제하고 소유자 미확인 계정은 담당 부서 확인 |
 | ❌ FAIL | HIGH | IAM-07 관리자 권한 사용자 직접 부여 금지 | `bob-ops` | AdministratorAccess 를 사용자에게 직접 부여 | 관리자 권한은 관리자 그룹(또는 역할)에만 부여하고 사용자는 그룹으로 관리 |
-| ❌ FAIL | HIGH | LOG-01 CloudTrail 전체 리전 기록 | `account` | CloudTrail 트레일 없음 - 관리 작업 감사 로그가 남지 않음 | 모든 리전을 기록하는 트레일 생성 후 로그 버킷 접근 제한·수명주기 설정 |
+| ❌ FAIL | HIGH | LOG-01 CloudTrail 전체 리전·관리 이벤트 기록 | `account` | CloudTrail 트레일 없음 - 관리 작업 감사 로그가 남지 않음 | 모든 리전의 관리 이벤트(읽기·쓰기)를 기록하는 트레일 생성 후 로그 버킷 접근 제한·수명주기 설정 |
 | ❌ FAIL | HIGH | NET-01 보안그룹 전체 허용(0.0.0.0/0) 위험 포트 차단 | `ap-northeast-2/sg-0adm000000000002(bastion-temp)` | 22/SSH ← 0.0.0.0/0 | 관리·DB 포트는 허용 IP 대역으로 제한하거나 SSM Session Manager로 대체 |
 | ❌ FAIL | HIGH | NET-01 보안그룹 전체 허용(0.0.0.0/0) 위험 포트 차단 | `us-east-1/sg-0all000000000004(test-anything)` | ALL TRAFFIC ← ::/0 | 관리·DB 포트는 허용 IP 대역으로 제한하거나 SSM Session Manager로 대체 |
 | ❌ FAIL | HIGH | S3-01 S3 계정 단위 퍼블릭 액세스 차단 | `account` | 계정 단위 퍼블릭 액세스 차단이 설정되지 않음 | S3 콘솔 > 이 계정의 퍼블릭 액세스 차단 설정에서 4개 항목 모두 켜기 |

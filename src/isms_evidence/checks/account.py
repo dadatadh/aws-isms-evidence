@@ -54,21 +54,53 @@ def check_password_policy(policy: dict | None) -> list[Finding]:
     return [Finding("IAM-08", Status.PASS, "account", summary)]
 
 
-def check_cloudtrail(trails: list[dict]) -> list[Finding]:
-    """LOG-01: 모든 리전을 기록하는 CloudTrail 이 켜져 있는지.
+def management_event_scope(trail: dict) -> set[str]:
+    """트레일이 기록하는 관리 이벤트의 범위: {"읽기", "쓰기"} 중 해당하는 것.
 
-    trails 예시: [{"Name": "org-trail", "IsMultiRegionTrail": true, "IsLogging": true, "HomeRegion": "..."}]
-    (describe_trails 결과에 get_trail_status 의 IsLogging 을 합친 것)
+    CloudTrail 은 기본(classic) 선택기와 고급(advanced) 선택기 중 하나를 쓴다.
+    고급 선택기의 이름(Name)은 사용자가 바꿀 수 있으므로 이름이 아니라 조건(FieldSelectors)으로 판단한다.
+    """
+    scope: set[str] = set()
+    for sel in trail.get("EventSelectors") or []:
+        if sel.get("IncludeManagementEvents"):
+            scope |= {"ReadOnly": {"읽기"}, "WriteOnly": {"쓰기"}}.get(sel.get("ReadWriteType"), {"읽기", "쓰기"})
+    for sel in trail.get("AdvancedEventSelectors") or []:
+        fields = {f["Field"]: f for f in sel.get("FieldSelectors", [])}
+        if "Management" not in fields.get("eventCategory", {}).get("Equals", []):
+            continue
+        read_only = fields.get("readOnly", {}).get("Equals")
+        if not read_only:
+            scope |= {"읽기", "쓰기"}
+        else:
+            scope |= {"읽기" if v == "true" else "쓰기" for v in read_only}
+    return scope
+
+
+def check_cloudtrail(trails: list[dict]) -> list[Finding]:
+    """LOG-01: 모든 리전의 관리 이벤트(누가 무엇을 바꿨나)를 기록하는 CloudTrail 이 켜져 있는지.
+
+    켜져 있어도 이벤트 선택기 설정에 따라 관리 이벤트가 빠질 수 있어 기록 범위까지 본다.
+    읽기·쓰기 모두 기록 → 양호 / 일부만 기록 → 확인 필요 / 기록 안 함 → 취약.
+    trails: describe_trails + get_trail_status 의 IsLogging + get_event_selectors 결과를 합친 것.
     """
     if not trails:
         return [Finding("LOG-01", Status.FAIL, "account", "CloudTrail 트레일 없음 - 관리 작업 감사 로그가 남지 않음")]
     good = [t for t in trails if t.get("IsMultiRegionTrail") and t.get("IsLogging")]
-    if good:
-        names = ", ".join(t["Name"] for t in good)
-        return [Finding("LOG-01", Status.PASS, names, "전체 리전 기록 중")]
-    detail = "; ".join(f"{t['Name']}: 멀티리전={t.get('IsMultiRegionTrail')}, 기록중={t.get('IsLogging')}"
-                       for t in trails)
-    return [Finding("LOG-01", Status.FAIL, "account", f"전체 리전을 기록하는 활성 트레일 없음 ({detail})")]
+    if not good:
+        detail = "; ".join(f"{t['Name']}: 멀티리전={t.get('IsMultiRegionTrail')}, 기록중={t.get('IsLogging')}"
+                           for t in trails)
+        return [Finding("LOG-01", Status.FAIL, "account", f"전체 리전을 기록하는 활성 트레일 없음 ({detail})")]
+
+    names = ", ".join(t["Name"] for t in good)
+    scope = set().union(*(management_event_scope(t) for t in good))
+    if scope == {"읽기", "쓰기"}:
+        return [Finding("LOG-01", Status.PASS, names, "전체 리전 기록 중, 관리 이벤트 읽기·쓰기 모두 기록")]
+    unknown = [f"{t['Name']}: {t['SelectorError']}" for t in good if t.get("SelectorError")]
+    if unknown:
+        return [Finding("LOG-01", Status.ERROR, names, f"관리 이벤트 기록 범위 조회 불가 - {'; '.join(unknown)}")]
+    if scope:
+        return [Finding("LOG-01", Status.WARN, names, f"관리 이벤트 중 {next(iter(scope))}만 기록 - 의도한 설정인지 확인")]
+    return [Finding("LOG-01", Status.FAIL, names, "트레일은 켜져 있으나 관리 이벤트를 기록하지 않음")]
 
 
 def check_report_freshness(report_users: list[str], live_users: list[str],

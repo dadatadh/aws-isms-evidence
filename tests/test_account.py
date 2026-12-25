@@ -37,9 +37,43 @@ def test_cloudtrail_missing_or_single_region_is_fail():
     assert check_cloudtrail(stopped)[0].status == Status.FAIL
 
 
-def test_cloudtrail_multi_region_logging_is_pass():
-    ok = [{"Name": "org", "IsMultiRegionTrail": True, "IsLogging": True}]
-    assert check_cloudtrail(ok)[0].status == Status.PASS
+def _trail(**selectors):
+    return [{"Name": "org", "IsMultiRegionTrail": True, "IsLogging": True, **selectors}]
+
+
+def _advanced(name, *extra):
+    return {"Name": name, "FieldSelectors": [{"Field": "eventCategory", "Equals": ["Management"]}, *extra]}
+
+
+def test_cloudtrail_all_management_events_is_pass():
+    classic = [{"ReadWriteType": "All", "IncludeManagementEvents": True}]
+    assert check_cloudtrail(_trail(EventSelectors=classic))[0].status == Status.PASS
+    # 고급 선택기의 이름은 사용자가 바꿀 수 있으므로 이름과 무관하게 판정해야 한다
+    assert check_cloudtrail(_trail(AdvancedEventSelectors=[_advanced("내가 정한 이름")]))[0].status == Status.PASS
+
+
+def test_cloudtrail_partial_management_events_is_warn():
+    write_only = _advanced("w", {"Field": "readOnly", "Equals": ["false"]})
+    f = check_cloudtrail(_trail(AdvancedEventSelectors=[write_only]))[0]
+    assert f.status == Status.WARN and "쓰기만" in f.detail
+    f = check_cloudtrail(_trail(EventSelectors=[{"ReadWriteType": "ReadOnly", "IncludeManagementEvents": True}]))[0]
+    assert f.status == Status.WARN and "읽기만" in f.detail
+
+
+def test_cloudtrail_read_and_write_split_across_trails_is_pass():
+    read = _trail(EventSelectors=[{"ReadWriteType": "ReadOnly", "IncludeManagementEvents": True}])
+    write = _trail(EventSelectors=[{"ReadWriteType": "WriteOnly", "IncludeManagementEvents": True}])
+    assert check_cloudtrail(read + write)[0].status == Status.PASS
+
+
+def test_cloudtrail_on_but_without_management_events_is_fail():
+    """v0.6 까지는 이 상태를 양호로 판정했다 (Prowler 와 비교하면서 찾은 빈틈)."""
+    data_only = {"Name": "s3", "FieldSelectors": [{"Field": "eventCategory", "Equals": ["Data"]}]}
+    assert check_cloudtrail(_trail(AdvancedEventSelectors=[data_only]))[0].status == Status.FAIL
+
+
+def test_cloudtrail_selector_lookup_denied_is_error_not_pass():
+    assert check_cloudtrail(_trail(SelectorError="AccessDenied"))[0].status == Status.ERROR
 
 
 def test_blocked_regions_are_grouped_into_one_line():

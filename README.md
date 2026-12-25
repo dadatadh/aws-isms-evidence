@@ -47,7 +47,7 @@ ISMS-P 인증 준비에서 AWS 계정·권한·보안그룹 정기점검을 설�
 | IAM-07 | 관리자 권한 사용자 직접 부여 금지 | 2.5.5, 2.5.6 | ListUsers, ListAttachedUserPolicies |
 | IAM-08 | 계정 비밀번호 정책 | 2.5.4 | GetAccountPasswordPolicy |
 | NET-01 | 보안그룹 0.0.0.0/0 위험 포트 (22, 3389, DB 포트 등) | 2.6.1, 2.10.2 | DescribeSecurityGroups |
-| LOG-01 | CloudTrail 전체 리전 기록 | 2.9.4, 2.10.2 | DescribeTrails, GetTrailStatus |
+| LOG-01 | CloudTrail 전체 리전·관리 이벤트 기록 | 2.9.4, 2.10.2 | DescribeTrails, GetTrailStatus, GetEventSelectors |
 | DATA-01 | Credential Report 최신성 (실제 사용자 목록 대조) | 2.5.1 | Credential Report + ListUsers |
 | S3-01 | 계정 단위 퍼블릭 액세스 차단 | 2.10.2 | GetPublicAccessBlock (s3control) |
 | S3-02 | 버킷 공개 여부 (버킷 차단, 정책 공개 상태) | 2.10.2 | GetBucketPublicAccessBlock, GetBucketPolicyStatus |
@@ -70,6 +70,21 @@ ISMS-P 인증 준비에서 AWS 계정·권한·보안그룹 정기점검을 설�
 | **심어 두지 않은 실제 취약점**: 계정 단위 S3 퍼블릭 차단 미설정, CloudTrail 로그 버킷의 HTTPS 강제·버전 관리 없음 | 계정 단위 차단은 기본값이 꺼짐. 콘솔이 자동 생성한 로그 버킷은 두 설정이 없음 | **v0.5**: S3 점검 4종 추가. 조치 시 로그 버킷의 기존 정책을 백업·병합해 CloudTrail 로그 기록이 끊기지 않게 하고, 변경 후 로그 전달 시각으로 정상 동작 확인 |
 | GitHub Actions의 OIDC 역할 빌리기가 `AccessDenied`로 실패 | 2026년 7월 이후 만든 저장소는 OIDC `sub`에 이름 대신 **바뀌지 않는 사용자·저장소 ID**가 들어감(저장소 이름 재사용 공격 방지). 신뢰 정책은 예전 이름 형식이었음 | CloudTrail에 남은 **실패한 요청의 실제 `sub`** 와 GitHub API의 ID를 대조해 원인 확인. 신뢰 정책을 새 형식으로만 수정(예전 형식은 허용하지 않음) |
 | 증적 폴더가 CloudShell에서 사라진 것처럼 보임 | CloudShell 홈 디렉터리는 리전마다 따로이고 120일 미사용 시 삭제 | **v0.5**: `--upload`로 증적을 버전 관리·HTTPS 강제가 적용된 전용 S3 버킷에 보관 |
+
+### Prowler와 비교
+
+2026-12-25에 같은 실습 계정을 오픈소스 점검 도구 Prowler 5.55.0(`kisa_isms_p_2023_aws`, 서울 리전)으로도 점검해 대조했습니다.
+
+| 구분 | 이 도구 | Prowler |
+|---|---|---|
+| 결과 | 28건 (15종) | 182건 (113종) |
+| 겹치는 점검의 판정 | IAM-01~05, IAM-07, S3-01~04 | 10종 모두 같은 판정 |
+| 비밀번호 정책(IAM-08) | 8자 이상·재사용 금지 설정 여부 → 양호 | 14자·24개 기준 → 취약 |
+| 안 쓰는 보안그룹(NET-01) | 점검함 | 기본 실행은 건너뜀. `--scan-unused-services`를 주면 점검하고 판정도 같음 |
+| 퇴사자 계정(2.2.5) | 인사 명단과 자동 대조 | 수동 확인 항목 |
+
+- 점검 범위는 Prowler가 훨씬 넓습니다. 전체 취약점 탐지는 Prowler에 맡기고, 이 도구는 심사 증적과 인사 명단 대조에 집중합니다.
+- 비교하면서 **이 도구의 빈틈도 찾았습니다.** LOG-01이 "전체 리전 기록 중"만 보고, 관리 이벤트를 실제로 기록하는지는 보지 않았습니다. v0.7에서 이벤트 선택기까지 점검하도록 고쳤습니다.
 
 ### 점검 → 조치 → 이행 확인 타임라인 (실습 계정)
 
@@ -159,6 +174,6 @@ evidence/20261207-223351/
 - [x] v0.4 Credential Report 생성 시각 표시, DATA-01 최신성 점검
 - [x] v0.5 S3 점검 4종, 증적 패키지 S3 보관(`--upload`)
 - [x] v0.6 GitHub Actions OIDC 월간 자동 점검 (장기 액세스 키 없이 SecurityAudit 역할, 증적 S3 보관)
+- [x] v0.7 Prowler 비교, LOG-01에 관리 이벤트 기록 범위 점검 추가
 - [ ] S3 Object Lock으로 증적 삭제 방지(WORM)
-- [ ] Prowler `kisa_isms_p_2023_aws` 결과와 비교
 - [ ] 실무 적용 시 IAM Identity Center(SSO) 기반 계정 관리로 전환하는 경우의 점검 항목 정리

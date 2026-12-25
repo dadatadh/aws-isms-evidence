@@ -5,7 +5,7 @@
   - iam:GenerateCredentialReport, iam:GetCredentialReport, iam:ListUsers,
     iam:ListAttachedUserPolicies, iam:ListGroupsForUser, iam:GetAccountPasswordPolicy
   - ec2:DescribeRegions, ec2:DescribeSecurityGroups
-  - cloudtrail:DescribeTrails, cloudtrail:GetTrailStatus
+  - cloudtrail:DescribeTrails, cloudtrail:GetTrailStatus, cloudtrail:GetEventSelectors
   - s3:ListAllMyBuckets, s3:GetBucketLocation, s3:GetBucketPublicAccessBlock, s3:GetBucketPolicy,
     s3:GetBucketPolicyStatus, s3:GetBucketVersioning, s3:GetAccountPublicAccessBlock
 이 API 호출 자체에는 요금이 붙지 않는다.
@@ -79,9 +79,17 @@ def trails(session: boto3.Session, region: str) -> list[dict]:
     # includeShadowTrails: 다른 리전·조직(관리 계정)에서 만든 트레일도 함께 본다
     for t in ct.describe_trails(includeShadowTrails=True)["trailList"]:
         status = ct.get_trail_status(Name=t["TrailARN"])
-        out.append({"Name": t["Name"], "IsMultiRegionTrail": t.get("IsMultiRegionTrail"),
-                    "IsOrganizationTrail": t.get("IsOrganizationTrail"), "HomeRegion": t.get("HomeRegion"),
-                    "IsLogging": status.get("IsLogging")})
+        item = {"Name": t["Name"], "IsMultiRegionTrail": t.get("IsMultiRegionTrail"),
+                "IsOrganizationTrail": t.get("IsOrganizationTrail"), "HomeRegion": t.get("HomeRegion"),
+                "IsLogging": status.get("IsLogging")}
+        try:
+            home = session.client("cloudtrail", region_name=t.get("HomeRegion") or region)
+            sel = home.get_event_selectors(TrailName=t["TrailARN"])
+            item["EventSelectors"] = sel.get("EventSelectors", [])
+            item["AdvancedEventSelectors"] = sel.get("AdvancedEventSelectors", [])
+        except ClientError as e:  # 다른 계정이 만든 조직 트레일 등은 상세 설정 조회가 막힐 수 있다
+            item["SelectorError"] = short_error(e)
+        out.append(item)
     return out
 
 
